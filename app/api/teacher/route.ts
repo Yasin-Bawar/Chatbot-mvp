@@ -45,7 +45,13 @@ const MOCK_SHOW: Record<string, string> = {
   anatomy: `@show anatomy {"title": "قلب", "system": "circulatory", "highlight": ["heart"]}`,
 };
 
+const MOCK_HISTORY = [
+  `@show globe {"title": "امپراتوری درانی", "empires": ["durrani"], "year": 1762}\nسلام! این نقشه، امپراتوری درانی در زمان احمد شاه بابا است.\nپایتخت آن کندهار بود. می‌خواهی ببینی بعد از او چه شد؟`,
+  `@show globe {"title": "امپراتوری درانی", "empires": ["durrani"], "year": 1792}\nدر زمان تیمور شاه، پایتخت به کابل آمد.\nسال را خودت هم می‌توانی تغییر بدهی.`,
+];
+
 function mockTurns(teacher: Teacher): string[] {
+  if (teacher.id === "history") return MOCK_HISTORY;
   if (teacher.id === "math") return MOCK_TURNS;
   const show = teacher.visuals[0] ? `${MOCK_SHOW[teacher.visuals[0]]}\nببین، این را برایت آوردم. آن را بچرخان و بگو چه می‌بینی؟` : "";
   return [

@@ -80,6 +80,7 @@ The «معلم‌ها» page (`/teachers`) has **گفتگو با چراغ** (eve
 
 - **A 3D teacher** stands beside the board. The student picks one of five invented people (`lib/cast.ts`), each in its own style (`components/teachers/humans.ts`: soft cartoon, comic book, toy figure, folded paper, natural). The older lamp-robot (`character.ts`) is hidden for now. All are built in code with nothing to download, and move the same way (`rig.ts`): the mouth follows the real loudness of the voice, and they listen with a hand to the ear, think, point at the board with a stick while something is written, and celebrate a good answer.
 - **3D visuals on the stage:** the teacher can replace the board with a globe, molecule, experiment or the 3D body (`@show globe {json}`), which the student can turn and try.
+- **Maps of the past:** 47 empires and states (هخامنشیان to the Durrani Empire, the Emirate of Afghanistan, and world empires) have their real borders for each period, with a year slider. The teacher can also draw its own areas, arrows and dated pins, and show the 34 provinces. The Afghanistan–Pakistan line is dashed and named «خط دیورند». Old borders are always approximate, and the map says so.
 - Three topics per teacher start a lesson with one tap.
 - With no Persian voice on the device, sentences appear one by one at reading speed.
 - The student talks (or types); the teacher answers **aloud**, sentence by sentence as the answer streams, and **writes on the chalkboard** at the same time (title, math lines with notes, graphs, the boxed answer).
@@ -113,7 +114,7 @@ A login lasts 30 days (an HTTP-only cookie signed with HMAC; set `AUTH_SECRET` t
 
 ### «نمایش‌ها»: every visual in one place
 
-The «نمایش‌ها» page (`/visuals`, in the side menu) lists every 3D visual and experiment by subject (geography, physics, chemistry, biology), with search and subject tabs: 4 globes (the Earth, countries of the world with flags, Afghanistan and its neighbours, the Silk Road), 10 physics experiments, 5 chemistry experiments, 13 molecules and the human body with its 8 systems. They open full screen right away, without asking Cheragh, so they use no AI credit. The list is in `lib/visuals/gallery.ts`.
+The «نمایش‌ها» page (`/visuals`, in the side menu) lists every 3D visual and experiment by subject (geography, history, physics, chemistry, biology), with search and subject tabs: 47 historical maps, 5 globes (the Earth, countries of the world with flags, Afghanistan and its neighbours, the Silk Road), 10 physics experiments, 5 chemistry experiments, 13 molecules and the human body with its 8 systems. They open full screen right away, without asking Cheragh, so they use no AI credit. The list is in `lib/visuals/gallery.ts`.
 
 ### Interactive human body for biology
 
@@ -210,6 +211,8 @@ Optional variables:
 
 - 3D human body: [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/), © The Database Center for Life Science (DBCLS), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted: parts merged into organ groups, simplified and compressed (see `public/models/ATTRIBUTION.md`).
 - Earth photo and relief: NASA Blue Marble and elevation imagery (public domain), via the [webgl-earth](https://github.com/turban/webgl-earth) project.
+- Old borders of empires: [Cliopatria](https://github.com/Seshat-Global-History-Databank/cliopatria), Seshat Global History Databank, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Adapted: 47 states, a few maps each, simplified and rounded (`scripts/build-history.mjs`).
+- Provinces of Afghanistan: Natural Earth 1:10m (public domain).
 - Country borders and rivers: [Natural Earth](https://www.naturalearthdata.com/) (public domain), through `world-atlas`.
 - Flags: [flag-icons](https://github.com/lipis/flag-icons) (MIT), packed into one 110 KB image by `scripts/build-countries.mjs`; Persian country names from [i18n-iso-countries](https://github.com/michaelwittig/node-i18n-iso-countries) (MIT), with Afghan school spellings for the common ones.
 

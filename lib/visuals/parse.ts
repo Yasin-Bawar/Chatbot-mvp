@@ -2,7 +2,9 @@ import { parseLooseJson } from "@/lib/json-repair";
 import { normalizeElement } from "./molecules";
 import { ORGANS, resolveOrgan, resolveSystem, SYSTEMS } from "./anatomy";
 import { REACTIONS, elementZ, parseEquation } from "./chemistry";
+import { EMPIRE_BY_ID, resolveEmpire } from "./history";
 import { SIM_TITLES } from "./physics";
+import { resolveProvince } from "./provinces";
 import type { AnatomySpec, GlobeSpec, MoleculeSpec, SimSpec, SimType, VisualKind, VisualSpec } from "./types";
 
 /**
@@ -38,6 +40,74 @@ function latLon(v: unknown): { lat: number; lon: number } | null {
   return null;
 }
 
+/** A list, also when the teacher wrote just one thing. */
+const list = (v: unknown): unknown[] => (v === undefined || v === null ? [] : Array.isArray(v) ? v : [v]);
+
+const points = (v: unknown, max: number): [number, number][] =>
+  arr(v)
+    .map(latLon)
+    .filter((p): p is { lat: number; lon: number } => Boolean(p))
+    .map((p) => [p.lat, p.lon] as [number, number])
+    .slice(0, max);
+
+/** A year of history; negative = before Christ. */
+function yearOf(v: unknown): number | null {
+  const n = num(v);
+  return n !== null && n >= -4000 && n <= 2100 ? Math.round(n) : null;
+}
+
+/** The old states on the map, and the year it shows. */
+function parsePast(o: Raw): Pick<GlobeSpec, "empires" | "year"> {
+  const seen = new Set<string>();
+  let empires = list(o.empires ?? o.empire)
+    .map((e): GlobeSpec["empires"][number] | null => {
+      const empire = resolveEmpire(str(isObj(e) ? (e.id ?? e.name) : e, 80) ?? "");
+      if (!empire || seen.has(empire.id)) return null;
+      seen.add(empire.id);
+      const year = isObj(e) ? yearOf(e.year) : null;
+      return {
+        id: empire.id,
+        label: isObj(e) ? str(e.label, 60) : undefined,
+        color: isObj(e) ? color(e.color) : undefined,
+        ...(year !== null ? { year } : {}),
+      };
+    })
+    .filter((e): e is GlobeSpec["empires"][number] => Boolean(e))
+    .slice(0, 8);
+  let year = yearOf(o.year);
+  // One year for the whole map; an empire keeps its own only when they differ.
+  const own = new Set(empires.map((e) => e.year));
+  if (empires.length && own.size === 1 && !own.has(undefined)) {
+    year ??= empires[0].year!;
+    empires = empires.map((e) => ({ id: e.id, label: e.label, color: e.color }));
+  }
+  const free = empires.filter((e) => e.year === undefined).map((e) => EMPIRE_BY_ID.get(e.id)!);
+  if (free.length) {
+    year ??= free[0].peak;
+    if (free.length === 1 && empires.length === 1) year = Math.min(free[0].years[1], Math.max(free[0].years[0], year));
+  }
+  return { empires, year };
+}
+
+function parseAreas(v: unknown): GlobeSpec["areas"] {
+  return list(v)
+    .map((a): GlobeSpec["areas"][number] | null => {
+      if (!isObj(a)) return null;
+      const area = {
+        label: str(a.label ?? a.name, 60) ?? "",
+        color: color(a.color),
+        countries: list(a.countries).map((c) => str(c, 80)).filter((c): c is string => Boolean(c)).slice(0, 60),
+        provinces: list(a.provinces).map((p) => resolveProvince(str(p, 60) ?? "")).filter((p): p is string => Boolean(p)),
+        points: points(a.points, 60),
+        water: a.water === true,
+      };
+      if (area.points.length < 3) area.points = [];
+      return area.label && (area.countries.length || area.provinces.length || area.points.length) ? area : null;
+    })
+    .filter((a): a is GlobeSpec["areas"][number] => Boolean(a))
+    .slice(0, 12);
+}
+
 function parseGlobe(o: Raw): GlobeSpec {
   const highlight = arr(o.highlight ?? o.countries)
     .map((h): GlobeSpec["highlight"][number] | null =>
@@ -54,20 +124,18 @@ function parseGlobe(o: Raw): GlobeSpec {
       if (!isObj(m)) return null;
       const p = latLon(m);
       const label = str(m.label ?? m.name, 60);
-      return p && label ? { ...p, label, color: color(m.color) } : null;
+      const year = yearOf(m.year);
+      return p && label ? { ...p, label, color: color(m.color), ...(year !== null ? { year } : {}) } : null;
     })
     .filter((m): m is GlobeSpec["markers"][number] => Boolean(m))
     .slice(0, 40);
   const routes = arr(o.routes)
     .map((r): GlobeSpec["routes"][number] | null => {
       const raw = isObj(r) ? r.points : r;
-      const points = arr(raw)
-        .map(latLon)
-        .filter((p): p is { lat: number; lon: number } => Boolean(p))
-        .map((p) => [p.lat, p.lon] as [number, number]);
-      return points.length >= 2
+      const path = points(raw, 50);
+      return path.length >= 2
         ? {
-            points: points.slice(0, 50),
+            points: path,
             label: isObj(r) ? str(r.label, 60) : undefined,
             color: isObj(r) ? color(r.color) : undefined,
           }
@@ -75,19 +143,32 @@ function parseGlobe(o: Raw): GlobeSpec {
     })
     .filter((r): r is GlobeSpec["routes"][number] => Boolean(r))
     .slice(0, 10);
+  const arrows = arr(o.arrows)
+    .map((a): GlobeSpec["arrows"][number] | null => {
+      const path = points(isObj(a) ? a.points : a, 30);
+      return path.length >= 2 ? { points: path, label: isObj(a) ? str(a.label, 60) : undefined, color: isObj(a) ? color(a.color) : undefined } : null;
+    })
+    .filter((a): a is GlobeSpec["arrows"][number] => Boolean(a))
+    .slice(0, 12);
+  const past = parsePast(o);
   const zoom = num(o.zoom);
   return {
     kind: "globe",
     title: str(o.title) ?? "کره زمین",
     note: str(o.note, 600),
     focus: latLon(o.focus ?? o.center),
-    view: o.view === "map" ? "map" : "satellite",
+    view: o.view === "map" || (o.view === undefined && o.provinces === true) ? "map" : "satellite",
     rivers: o.rivers === true,
     countries: o.countries === true || o.mode === "countries",
-    zoom: zoom === null ? (markers.length || highlight.length ? 2 : 1) : Math.min(4, Math.max(1, zoom)),
+    zoom: zoom === null ? (markers.length || highlight.length ? 2 : 1) : Math.min(5, Math.max(1, zoom)),
     highlight,
     markers,
     routes,
+    ...past,
+    areas: parseAreas(o.areas),
+    arrows,
+    provinces: o.provinces === true,
+    borders: o.borders === "today" || o.borders === "faded" || o.borders === "none" ? o.borders : past.empires.length ? "faded" : "today",
   };
 }
 

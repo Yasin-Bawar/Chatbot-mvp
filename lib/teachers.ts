@@ -13,6 +13,7 @@ export type TeacherId =
   | "chemistry"
   | "biology"
   | "geography"
+  | "history"
   | "english"
   | "dari"
   | "pashto";
@@ -93,10 +94,21 @@ export const TEACHERS: Teacher[] = [
     id: "geography",
     subject: "جغرافیه و تاریخ",
     name: "معلم جغرافیه",
-    intro: "کشورها، دریاها و تاریخ، روی کره زمین.",
+    intro: "کشورها، ولایت‌ها، کوه‌ها و دریاها، روی کره زمین.",
     color: "#B45309",
     sign: "N",
-    topics: ["افغانستان و همسایه‌ها", "راه ابریشم", "دریاهای افغانستان"],
+    topics: ["افغانستان و همسایه‌ها", "ولایت‌های افغانستان", "دریاهای افغانستان"],
+    visuals: ["globe"],
+    ready: true,
+  },
+  {
+    id: "history",
+    subject: "تاریخ",
+    name: "معلم تاریخ",
+    intro: "امپراتوری‌ها، شاهان و جنگ‌ها، با نقشه هر سال.",
+    color: "#92400E",
+    sign: "۱۷۴۷",
+    topics: ["قلمرو احمد شاه بابا", "امپراتوری کوشانی", "راه ابریشم"],
     visuals: ["globe"],
     ready: true,
   },

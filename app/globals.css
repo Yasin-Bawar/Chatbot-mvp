@@ -1453,6 +1453,51 @@ svg .chalk-pop { transform-box: fill-box; transform-origin: center; }
 .visual-label-river { font-weight: 600; font-size: 11.5px; color: #1d4ed8; background: rgba(239, 246, 255, 0.92); }
 .visual-label-organ { font-size: 13px; border-inline-start: 3px solid var(--accent); }
 .visual-label-tap { color: #fff; background: rgba(15, 23, 42, 0.86); }
+.visual-label-empire { color: #fff; font-size: 14px; font-weight: 800; padding: 2px 11px; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, 0.9), 0 2px 8px rgba(2, 6, 23, 0.4); }
+.visual-label-today { font-size: 11.5px; font-weight: 600; color: #e2e8f0; background: rgba(15, 23, 42, 0.55); box-shadow: none; }
+.visual-label-province { font-size: 11.5px; padding: 0 6px; }
+.visual-label-line { font-size: 11px; font-weight: 700; padding: 0 6px; color: #7c2d12; background: rgba(255, 247, 237, 0.95); }
+/* Old maps: what each colour is, and the year. */
+.globe-legend {
+  position: absolute;
+  top: 30px;
+  inset-inline-end: 12px;
+  max-width: min(260px, 55%);
+  border-radius: 14px;
+  padding: 7px 12px;
+  background: rgba(15, 23, 42, 0.68);
+  color: #f1f5f9;
+  font-size: 13px;
+  line-height: 1.7;
+  pointer-events: none;
+}
+.globe-legend li { display: flex; align-items: baseline; gap: 7px; }
+.globe-legend i { width: 11px; height: 11px; flex: none; border-radius: 4px; align-self: center; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.7); }
+.globe-legend b { font-weight: 700; }
+.globe-legend small { font-size: 11px; color: #cbd5e1; white-space: nowrap; }
+.globe-legend p { font-size: 11px; color: #cbd5e1; }
+.globe-time {
+  position: absolute;
+  inset-inline: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 640px;
+  margin-inline: auto;
+  border-radius: 16px;
+  padding: 5px 7px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #f8fafc;
+}
+.globe-time > button { display: grid; place-items: center; width: 40px; height: 40px; flex: none; border-radius: 12px; background: var(--accent); color: #fff; }
+.globe-time > button svg { width: 18px; height: 18px; }
+.globe-time input { min-width: 0; flex: 1; height: 32px; accent-color: var(--accent); cursor: pointer; }
+.globe-time output { display: flex; min-width: 92px; flex-direction: column; align-items: center; padding-inline: 4px; line-height: 1.35; }
+.globe-time output b { font-size: 15px; white-space: nowrap; }
+.globe-time output small { font-size: 11px; color: #cbd5e1; white-space: nowrap; }
+[data-timeline] > .visual-tools { bottom: 74px; }
+[data-timeline] > .globe-country-card { bottom: 126px; }
 /* Body systems: one row of icons; the chosen one shows its name. */
 .body-systems {
   position: absolute;
@@ -1649,6 +1694,8 @@ svg .chalk-pop { transform-box: fill-box; transform-origin: center; }
   opacity: 0.75;
   pointer-events: none;
 }
+.visual-credit a { pointer-events: auto; }
+[data-theme="dark"] .visual-credit { top: 6px; border-radius: 7px; padding: 1px 7px; color: #cbd5e1; background: rgba(15, 23, 42, 0.6); opacity: 1; }
 .visual-label-atom {
   padding: 0 5px;
   font-size: 11px;

@@ -16,6 +16,10 @@ export interface Label {
   visible: boolean;
   /** Higher wins when labels overlap (the other one is hidden). */
   priority: number;
+  /** Show it only when the camera is this close to the middle of the scene. */
+  maxDistance?: number;
+  /** Written this many pixels above its point (names of pins). */
+  lift?: number;
   size?: { w: number; h: number };
 }
 
@@ -25,8 +29,11 @@ export interface Stage {
   renderer: THREE.WebGLRenderer;
   controls: OrbitControls;
   onFrame: (fn: (dt: number, time: number) => void) => void;
-  addLabel: (text: string, position: THREE.Vector3, opts?: { className?: string; surface?: boolean; priority?: number }) => Label;
+  addLabel: (text: string, position: THREE.Vector3, opts?: { className?: string; surface?: boolean; priority?: number; lift?: number }) => Label;
+  removeLabel: (label: Label) => void;
   setLabelsVisible: (visible: boolean) => void;
+  /** Something covers this many pixels at the bottom: the middle of the picture moves up. */
+  setCovered: (pixels: number) => void;
   dispose: () => void;
 }
 
@@ -59,6 +66,7 @@ export function createStage(container: HTMLDivElement): Stage {
   controls.rotateSpeed = 0.6;
   controls.zoomSpeed = 0.8;
 
+  let covered = 0;
   let width = 1;
   let height = 1;
   const resize = () => {
@@ -68,6 +76,8 @@ export function createStage(container: HTMLDivElement): Stage {
     renderer.domElement.style.width = `${width}px`;
     renderer.domElement.style.height = `${height}px`;
     camera.aspect = width / height;
+    if (covered) camera.setViewOffset(width, height, 0, covered / 2, width, height);
+    else camera.clearViewOffset();
     camera.updateProjectionMatrix();
   };
   resize();
@@ -84,7 +94,7 @@ export function createStage(container: HTMLDivElement): Stage {
   const updateLabels = () => {
     placed.length = 0;
     for (const label of labels) {
-      let show = labelsVisible && label.visible;
+      let show = labelsVisible && label.visible && !(label.maxDistance && camera.position.length() > label.maxDistance);
       if (show && label.surface) {
         toCamera.copy(camera.position).sub(label.position);
         // Hide labels on the far side and close to the edge, where they would pile up.
@@ -97,7 +107,7 @@ export function createStage(container: HTMLDivElement): Stage {
         continue;
       }
       const x = (v.x * 0.5 + 0.5) * width;
-      const y = (-v.y * 0.5 + 0.5) * height;
+      const y = (-v.y * 0.5 + 0.5) * height - (label.lift ?? 0);
       // Skip a label that would cover a more important one.
       label.size ??= { w: label.el.offsetWidth, h: label.el.offsetHeight };
       const box = { x: x - label.size.w / 2, y: y - label.size.h / 2, w: label.size.w, h: label.size.h };
@@ -137,10 +147,20 @@ export function createStage(container: HTMLDivElement): Stage {
       el.textContent = text;
       el.style.opacity = "0";
       labelLayer.appendChild(el);
-      const label: Label = { el, position: position.clone(), surface: opts.surface, visible: true, priority: opts.priority ?? 0 };
+      const label: Label = { el, position: position.clone(), surface: opts.surface, visible: true, priority: opts.priority ?? 0, lift: opts.lift };
       labels.push(label);
       labels.sort((a, b) => b.priority - a.priority);
       return label;
+    },
+    removeLabel(label) {
+      const at = labels.indexOf(label);
+      if (at >= 0) labels.splice(at, 1);
+      label.el.remove();
+    },
+    setCovered(pixels) {
+      if (pixels === covered) return;
+      covered = pixels;
+      resize();
     },
     setLabelsVisible(visible) {
       labelsVisible = visible;

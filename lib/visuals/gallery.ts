@@ -1,4 +1,5 @@
 import { SYSTEMS } from "./anatomy";
+import { EMPIRES, nameFor, yearLabel } from "./history";
 import { PRESETS } from "./molecules";
 import { SIM_TITLES } from "./physics";
 import type { SimType, VisualKind } from "./types";
@@ -9,7 +10,7 @@ import type { SimType, VisualKind } from "./types";
  * JSON the teacher would write in a ```globe / ```molecule / ```sim / ```anatomy block.
  */
 
-export type GallerySubject = "geography" | "physics" | "chemistry" | "biology";
+export type GallerySubject = "geography" | "history" | "physics" | "chemistry" | "biology";
 
 export interface GalleryItem {
   id: string;
@@ -25,6 +26,7 @@ export interface GalleryItem {
 
 export const GALLERY_SUBJECTS: { id: GallerySubject; name: string }[] = [
   { id: "geography", name: "جغرافیه" },
+  { id: "history", name: "تاریخ" },
   { id: "physics", name: "فزیک" },
   { id: "chemistry", name: "کیمیا" },
   { id: "biology", name: "بیولوژی" },
@@ -50,6 +52,10 @@ const CHEMISTRY_SIMS: [SimType, string, Record<string, unknown>][] = [
   ["ph", "تیزاب، خنثی و قلوی", { params: { ph: 3 } }],
   ["gas", "فشار، حجم و درجه حرارت", {}],
 ];
+
+/** The first part of the list: Afghanistan and its neighbours. */
+const REGION = EMPIRES.slice(0, EMPIRES.findIndex((e) => e.id === "egypt"));
+const WORLD = EMPIRES.slice(REGION.length);
 
 export const GALLERY: GalleryItem[] = [
   {
@@ -89,8 +95,48 @@ export const GALLERY: GalleryItem[] = [
     },
   },
   {
-    id: "globe-silk-road",
+    id: "globe-provinces",
     subject: "geography",
+    title: "ولایت‌های افغانستان",
+    hint: "نام و سرحد ۳۴ ولایت",
+    kind: "globe",
+    data: { title: "ولایت‌های افغانستان", provinces: true },
+  },
+  ...REGION.map(
+    (e): GalleryItem => ({
+      id: `history-${e.id}`,
+      subject: "history",
+      group: "افغانستان و منطقه",
+      title: e.id === "afghanistan" ? "امارت و پادشاهی افغانستان" : e.fa,
+      hint: `از ${yearLabel(e.years[0])} تا ${yearLabel(e.years[1])}`,
+      kind: "globe",
+      data: { title: e.fa, empires: [e.id] },
+    }),
+  ),
+  {
+    id: "history-afghan-timeline",
+    subject: "history",
+    group: "افغانستان و منطقه",
+    title: "از هوتکیان تا جمهوریت",
+    hint: "نقشه هر سال از ۱۷۰۹ تا ۱۹۷۳",
+    kind: "globe",
+    data: { title: "از هوتکیان تا جمهوریت", empires: ["hotak", "durrani", "afghanistan"], year: 1762 },
+  },
+  ...WORLD.map(
+    (e): GalleryItem => ({
+      id: `history-${e.id}`,
+      subject: "history",
+      group: "جهان",
+      title: nameFor(e, e.peak),
+      hint: `از ${yearLabel(e.years[0])} تا ${yearLabel(e.years[1])}`,
+      kind: "globe",
+      data: { title: nameFor(e, e.peak), empires: [e.id] },
+    }),
+  ),
+  {
+    id: "globe-silk-road",
+    subject: "history",
+    group: "جهان",
     title: "راه ابریشم",
     hint: "از چین تا روم، از راه افغانستان",
     kind: "globe",

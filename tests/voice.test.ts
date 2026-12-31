@@ -159,7 +159,7 @@ describe("3D visuals in a lesson", () => {
   it("every example in the teachers' instructions is a visual the app can open", () => {
     for (const teacher of TEACHERS.filter((t) => t.ready)) {
       const examples = [...voiceTeacherPrompt(teacher).matchAll(/^\s*@show (\w+) (\{.*?\})(?: {3}\(|$)/gm)];
-      expect(examples.map((e) => e[1])).toEqual(teacher.visuals);
+      expect([...new Set(examples.map((e) => e[1]))]).toEqual(teacher.visuals);
       for (const [, kind, json] of examples) expect(parseVisual(kind as VisualKind, json), kind).not.toBeNull();
     }
   });

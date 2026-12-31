@@ -12,6 +12,7 @@ import {
   Flame,
   Focus,
   Gauge,
+  Landmark,
   Lightbulb,
   MapPin,
   Rocket,
@@ -63,7 +64,7 @@ function iconOf(item: GalleryItem): React.ReactNode {
   if (item.kind === "anatomy") return BODY_ICONS[(item.data.system as BodySystem | undefined) ?? "all"];
   // Molecules show their formula instead of an icon.
   if (item.kind === "molecule") return <span className="gallery-formula">{item.hint}</span>;
-  return ICONS[item.id] ?? <Box />;
+  return ICONS[item.id] ?? (item.subject === "history" ? <Landmark /> : <Box />);
 }
 
 type Entry = { item: GalleryItem; spec: VisualSpec };

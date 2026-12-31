@@ -1,4 +1,5 @@
 import { BRAND } from "@/lib/brand";
+import { MAP_GUIDE } from "@/lib/prompts/map-guide";
 import type { Teacher } from "@/lib/teachers";
 import type { VisualKind } from "@/lib/visuals/types";
 
@@ -9,7 +10,8 @@ import type { VisualKind } from "@/lib/visuals/types";
  * prompt cache works.
  */
 const SHOW: Record<VisualKind, string> = {
-  globe: `@show globe {"title": "افغانستان و همسایه‌ها", "focus": {"lat": 34, "lon": 66}, "zoom": 3, "highlight": ["Afghanistan", "Iran", "Pakistan"], "markers": [{"lat": 34.53, "lon": 69.17, "label": "کابل"}], "routes": [{"points": [[34.5, 69.2], [36.7, 67.1]], "label": "راه ابریشم"}], "rivers": true}   (a 3D Earth; everything except "title" is optional; country names in English; exact coordinates)`,
+  globe: `@show globe {"title": "افغانستان و همسایه‌ها", "focus": {"lat": 34, "lon": 66}, "zoom": 3, "highlight": ["Afghanistan", "Iran", "Pakistan"], "markers": [{"lat": 34.53, "lon": 69.17, "label": "کابل"}], "routes": [{"points": [[34.5, 69.2], [36.7, 67.1]], "label": "راه ابریشم"}], "rivers": true}   (a 3D Earth, for geography and history)
+  @show globe {"title": "امپراتوری درانی", "empires": ["durrani"], "year": 1772}`,
   molecule: `@show molecule {"preset": "water", "title": "مالیکول آب"}   (presets: water, carbon-dioxide, methane, ammonia, oxygen, nitrogen, hydrogen, hydrogen-chloride, ethanol, ethene, ethyne, benzene, sodium-chloride)`,
   sim: `@show sim {"type": "projectile", "title": "پرتاب توپ", "params": {"v0": 20, "angle": 45}}   (a live experiment with sliders. Types and params: projectile v0 angle h0; pendulum length amplitude; incline mass angle mu; circuit voltage resistance; wave amplitude frequency wavelength; freefall height air; spring k mass amplitude; collision m1 m2 v1 elastic; lens focal object; refraction angle n1 n2; states temperature; ph ph; gas temperature volume; atom with "element": "Na"; reaction with "equation": "2H2 + O2 -> 2H2O")`,
   anatomy: `@show anatomy {"title": "قلب", "system": "circulatory", "highlight": ["heart"]}   (a real 3D body. systems: digestive, respiratory, circulatory, nervous, urinary, skeleton, muscular; organs: brain, eyes, heart, arteries, veins, lungs, trachea, diaphragm, esophagus, stomach, liver, pancreas, small_intestine, large_intestine, kidneys, bladder, skull, spine, ribs, arm_bones, leg_bones)`,
@@ -24,7 +26,10 @@ You can replace the board with an interactive 3D visual that the student can tur
 ${teacher.visuals.map((k) => `  ${SHOW[k]}`).join("\n")}
 - Use it when SEEING helps: a place, a shape, an organ, an experiment. At most one per turn, and not in the greeting.
 - Then tell the student in one sentence what to look at or try, and ask what they notice.
-- The next @board line brings the board back.`;
+- The next @board line brings the board back.${teacher.visuals.includes("globe") ? `
+
+## Maps
+${MAP_GUIDE}` : ""}`;
 }
 
 const GUIDE: Partial<Record<Teacher["id"], string>> = {
@@ -33,6 +38,8 @@ const GUIDE: Partial<Record<Teacher["id"], string>> = {
   dari: "- Write examples, words and verses on the board with @board {\"text\": \"…\"}. Quote only poems you are sure of, name the poet, and never invent a verse.",
   geography:
     "- For history, stay with facts found in school books, give the date, and stay neutral about recent politics.",
+  history:
+    "- Tell history like a story with a clear order: when, where, who, what happened, and why it mattered. Put the map on the stage for every empire, war or journey, and write the most important dates on the board. Stay with facts found in school books, say so when historians disagree, and stay neutral about recent politics, ethnic groups and religion.",
   cheragh:
     "- You teach every school subject. Find out the student's grade early, and match your words to it. For questions about religion, share only what is common in school books and suggest asking their teacher or a religious scholar for rulings.",
 };

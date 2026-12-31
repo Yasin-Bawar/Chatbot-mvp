@@ -19,6 +19,7 @@ describe("«نمایش‌ها» page", () => {
     expect(GALLERY.filter((i) => i.kind === "sim")).toHaveLength(15);
     expect(GALLERY.filter((i) => i.kind === "anatomy")).toHaveLength(9);
     expect(GALLERY.filter((i) => i.kind === "molecule").length).toBeGreaterThanOrEqual(13);
+    expect(GALLERY.filter((i) => i.subject === "history").length).toBeGreaterThanOrEqual(45);
     for (const s of GALLERY_SUBJECTS) expect(GALLERY.some((i) => i.subject === s.id)).toBe(true);
   });
 

@@ -17,7 +17,8 @@ export interface GlobeSpec {
   zoom: number;
   /** Countries to colour (English names from world-atlas, aliases and Dari names accepted). */
   highlight: { name: string; label?: string; color?: string }[];
-  markers: { lat: number; lon: number; label: string; color?: string }[];
+  /** Pins. One with a year stays hidden until the map reaches that year. */
+  markers: { lat: number; lon: number; label: string; color?: string; year?: number }[];
   routes: { points: [number, number][]; label?: string; color?: string }[];
   /** "satellite" (real photo of the Earth, default) or "map" (clean political map). */
   view: "satellite" | "map";
@@ -25,6 +26,31 @@ export interface GlobeSpec {
   rivers: boolean;
   /** Name every country with its flag ("countries" mode). */
   countries: boolean;
+  /** Old states drawn with their real borders (ids of lib/visuals/history.ts). `year` pins one to its own year. */
+  empires: { id: string; label?: string; color?: string; year?: number }[];
+  /** The year of the map (negative = before Christ); null when it shows only today. */
+  year: number | null;
+  /** The teacher's own areas, made of today's countries, of Afghan provinces, or drawn through points. */
+  areas: MapArea[];
+  /** Movements: armies, trade, migration. */
+  arrows: { points: [number, number][]; label?: string; color?: string }[];
+  /** Name the 34 provinces of Afghanistan. */
+  provinces: boolean;
+  /** How strongly today's borders show. */
+  borders: "today" | "faded" | "none";
+}
+
+export interface MapArea {
+  label: string;
+  color?: string;
+  /** Names as in `highlight`. */
+  countries: string[];
+  /** English names of Afghan provinces, e.g. "Kandahar". */
+  provinces: string[];
+  /** [lat, lon] around the area; the map rounds the corners and keeps it on land. */
+  points: [number, number][];
+  /** The area may cover the sea too. */
+  water: boolean;
 }
 
 export interface MoleculeAtom {
