@@ -7,7 +7,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/lesson.jpg" alt="The 3D lamp-robot teacher pointing at the board in a live voice lesson" width="760" />
+  <img src="docs/screenshots/lesson.jpg" alt="A 3D teacher pointing at the board in a live voice lesson" width="760" />
 </p>
 
 <p align="center">
@@ -78,7 +78,7 @@
 
 The «معلم‌ها» page (`/teachers`) has **گفتگو با چراغ** (every subject) and one teacher each for math, physics, chemistry, biology, geography and history, English and Dari (Pashto shows «به زودی»). It is a live private lesson in a small classroom:
 
-- **A 3D teacher** stands beside the board: an original lamp-robot built in code (`components/teachers/character.ts`, nothing to download), so it is clearly not a person. Its mouth follows the real loudness of the voice, and it listens with a hand to its ear, thinks, points at the board with a stick while something is written, and celebrates a good answer.
+- **A 3D teacher** stands beside the board. The student picks one of six (`lib/cast.ts`): five invented people, each in its own style (`components/teachers/humans.ts`: soft cartoon, comic book, toy figure, folded paper, natural), or the lamp-robot (`character.ts`). All are built in code with nothing to download, and move the same way (`rig.ts`): the mouth follows the real loudness of the voice, and they listen with a hand to the ear, think, point at the board with a stick while something is written, and celebrate a good answer.
 - **3D visuals on the stage:** the teacher can replace the board with a globe, molecule, experiment or the 3D body (`@show globe {json}`), which the student can turn and try.
 - Three topics per teacher start a lesson with one tap.
 - With no Persian voice on the device, sentences appear one by one at reading speed.
@@ -89,7 +89,7 @@ The «معلم‌ها» page (`/teachers`) has **گفتگو با چراغ** (eve
 
 Voice (in this order of preference):
 
-1. **ElevenLabs + Groq (recommended).** `ELEVENLABS_API_KEY` gives the teacher a natural voice: ElevenLabs' v3 model speaks Persian (default voice "Sarah", change with `ELEVENLABS_VOICE_ID`; model with `ELEVENLABS_MODEL`). Each sentence is turned into MP3 by `/api/speech/tts` while the previous one plays. For listening, the browser watches the microphone for speech (with echo cancellation), so the teacher stops as soon as the student starts talking; when the student pauses, the recording goes to `/api/speech/stt`, which uses **Groq Whisper** if `GROQ_API_KEY` is set (free tier, fast) or ElevenLabs Scribe with the same ElevenLabs key. The keys never leave the server. ElevenLabs' free plan has 10,000 credits a month (a few short lessons); Groq's free tier covers listening.
+1. **ElevenLabs + Groq (recommended).** `ELEVENLABS_API_KEY` gives the teacher a natural voice: ElevenLabs' v3 model speaks Persian (voices "Sarah" and, for the men, "George"; change with `ELEVENLABS_VOICE_ID` and `ELEVENLABS_VOICE_ID_MAN`; model with `ELEVENLABS_MODEL`). Each sentence is turned into MP3 by `/api/speech/tts` while the previous one plays. For listening, the browser watches the microphone for speech (with echo cancellation), so the teacher stops as soon as the student starts talking; when the student pauses, the recording goes to `/api/speech/stt`, which uses **Groq Whisper** if `GROQ_API_KEY` is set (free tier, fast) or ElevenLabs Scribe with the same ElevenLabs key. The keys never leave the server. ElevenLabs' free plan has 10,000 credits a month (a few short lessons); Groq's free tier covers listening.
 2. **Microsoft Azure Speech**, with `AZURE_SPEECH_KEY` and `AZURE_SPEECH_REGION` (natural Persian voice `fa-IR-DilaraNeural`; free tier 500,000 characters and 5 hours a month).
 3. **The browser's own speech** (no keys): listening works in Chrome and Edge, and a Persian voice is built into Microsoft Edge. If the browser has no Persian voice, the answers are shown as text; if it cannot listen, the student types.
 

@@ -5,12 +5,14 @@ import { GraduationCap, Mic } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { TEACHERS, type Teacher } from "@/lib/teachers";
+import { CastPicker, useCast } from "./CastPicker";
 
 const TeacherAvatar = dynamic(() => import("./TeacherAvatar"), { ssr: false });
 
 /** The «معلم‌ها» page: one teacher for everything, then one per subject. */
 export function TeachersScreen() {
   const [main, ...subjects] = TEACHERS;
+  const cast = useCast();
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-4xl px-4 py-5 md:px-8 md:py-8">
@@ -30,9 +32,14 @@ export function TeachersScreen() {
             </span>
           </span>
           <span className="teacher-hero-pic">
-            <TeacherAvatar color={main.color} sign={main.sign} mood="hello" board="up" />
+            {cast && <TeacherAvatar who={cast} color={main.color} sign={main.sign} mood="hello" board="up" />}
           </span>
         </Link>
+
+        <h2 className="mt-7 text-[16px] font-extrabold">چهره معلم خود را انتخاب کنید</h2>
+        <div className="cast-page mt-3">
+          <CastPicker />
+        </div>
 
         <h2 className="mt-7 text-[16px] font-extrabold">معلم هر مضمون</h2>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

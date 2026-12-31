@@ -45,14 +45,14 @@ type TokenInfo =
   | { provider: "azure"; token: string; region: string; voice: string }
   | { provider: "browser" };
 
-export async function createVoiceEngine(): Promise<VoiceEngine> {
+export async function createVoiceEngine(man: () => boolean): Promise<VoiceEngine> {
   const info = (await fetch("/api/speech/token", { cache: "no-store" })
     .then((r) => r.json())
     .catch(() => ({ provider: "browser" }))) as TokenInfo;
   if (info.provider === "server") {
     // Whatever the server cannot do (no voice key, or no listening key) uses the browser.
     const fallback = !info.speak || !info.listen ? await browserEngine() : null;
-    const speaker = info.speak ? serverSpeaker() : null;
+    const speaker = info.speak ? serverSpeaker(man) : null;
     const listener = info.listen ? serverListener(() => speaker?.isSpeaking() ?? false) : null;
     return {
       kind: "server",
@@ -73,7 +73,7 @@ export async function createVoiceEngine(): Promise<VoiceEngine> {
   }
   if (info.provider === "azure") {
     try {
-      return await azureEngine(info.token, info.region, info.voice);
+      return await azureEngine(info.token, info.region, man() ? "fa-IR-FaridNeural" : info.voice);
     } catch (err) {
       console.error("[voice] Azure failed, using the browser voice", err);
     }

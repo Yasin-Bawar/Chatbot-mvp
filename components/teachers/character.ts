@@ -1,54 +1,16 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
+import { animate, canvas, floorShadow, pointerStick, type Arm, type Character, type Face } from "./rig";
 
 /**
  * «چراغ», the 3D teacher: a small robot with a lamp on its head. Built from
- * simple shapes in code, so there is nothing to download. It is not a person
- * on purpose: it suits every student and never looks like a real teacher.
+ * simple shapes in code, so there is nothing to download.
  */
-
-export type Mood = "idle" | "hello" | "listening" | "thinking" | "speaking" | "happy";
-/** Where the board is, seen by the student. */
-export type BoardSide = "right" | "up";
-
-export interface Frame {
-  t: number;
-  dt: number;
-  mood: Mood;
-  /** Mouth opening, 0–1. */
-  mouth: number;
-  /** The teacher is writing or showing something. */
-  pointing: boolean;
-  board: BoardSide;
-  /** Where the student's finger or mouse is, −1…1 (0,0 = straight ahead). */
-  look: { x: number; y: number };
-  calm: boolean;
-}
-
-export interface Character {
-  root: THREE.Group;
-  update: (f: Frame) => void;
-  dispose: () => void;
-}
-
-type Pose = { out: number; fwd: number; bend: number; side: number };
 
 const CREAM = "#f7f1e6";
 const BRASS = "#d8a23a";
 const DARK = "#1d2140";
 const GLOW = "#ffd98a";
-
-const damp = (from: number, to: number, speed: number, dt: number) => from + (to - from) * (1 - Math.exp(-speed * dt));
-
-function canvas(w: number, h: number) {
-  const c = document.createElement("canvas");
-  c.width = w;
-  c.height = h;
-  const texture = new THREE.CanvasTexture(c);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  return { g: c.getContext("2d")!, texture };
-}
 
 /** A band of diamonds, like the embroidery on Afghan waistcoats. */
 function embroidery(color: string) {
@@ -85,7 +47,7 @@ function sign(text: string, color: string) {
   return texture;
 }
 
-export function createCharacter(color: string, chest: string): Character {
+export function createRobot(color: string, chest: string): Character {
   const root = new THREE.Group();
   const trash: { dispose: () => void }[] = [];
   const keep = <T extends { dispose: () => void }>(x: T) => (trash.push(x), x);
@@ -211,7 +173,7 @@ export function createCharacter(color: string, chest: string): Character {
   lamp.add(aura);
 
   /* ---- arms ---- */
-  const arm = (s: 1 | -1) => {
+  const arm = (s: 1 | -1): Arm => {
     const shoulder = new THREE.Group();
     shoulder.position.set(s * 0.45, 1.08, 0.02);
     root.add(shoulder);
@@ -233,34 +195,18 @@ export function createCharacter(color: string, chest: string): Character {
     }
     const thumb = add(hand, new THREE.CapsuleGeometry(0.027, 0.055, 4, 12), cream, -s * 0.095, -0.05, 0.02);
     thumb.rotation.z = -s * 0.9;
-    return { s, shoulder, elbow, hand, pose: { out: 0.2, fwd: 0, bend: 0.25, side: 0 } as Pose };
+    return { s, shoulder, elbow, hand, pose: { out: 0.2, fwd: 0, bend: 0.25, side: 0 } };
   };
   const right = arm(1); // on the student's right: the side of the board
   const left = arm(-1);
-  // A pointer that appears when it teaches on the board.
-  const pointer = new THREE.Group();
-  add(pointer, new THREE.CylinderGeometry(0.012, 0.017, 0.62, 12), mat("#8a5a2b", 0.6), 0, -0.38, 0);
-  add(pointer, new THREE.SphereGeometry(0.026, 14, 10), mat("#ffffff", 0.6), 0, -0.7, 0);
+  const pointer = pointerStick(keep);
   right.hand.add(pointer);
-  pointer.scale.setScalar(0.001);
-
-  /* ---- soft shadow on the floor ---- */
-  const sh = canvas(128, 128);
-  keep(sh.texture);
-  const shade = sh.g.createRadialGradient(64, 64, 6, 64, 64, 62);
-  shade.addColorStop(0, "rgba(30,27,75,.38)");
-  shade.addColorStop(1, "rgba(30,27,75,0)");
-  sh.g.fillStyle = shade;
-  sh.g.fillRect(0, 0, 128, 128);
-  const shadow = add(root, new THREE.PlaneGeometry(1.7, 0.95), keep(new THREE.MeshBasicMaterial({ map: sh.texture, transparent: true, depthWrite: false })), 0, 0.004, 0.04);
-  shadow.rotation.x = -Math.PI / 2;
+  const shadow = floorShadow(keep);
+  root.add(shadow);
 
   /* ---- the face ---- */
-  let open = 0;
-  let nextBlink = 1.5;
-  let blink = 0;
-  const gaze = { x: 0, y: 0 };
-  const drawFace = (f: Frame) => {
+  const drawFace = (f: Face) => {
+    const { open, blink, gaze } = f;
     const { g } = face;
     g.clearRect(0, 0, FW, FH);
     g.fillStyle = DARK;
@@ -352,81 +298,16 @@ export function createCharacter(color: string, chest: string): Character {
     face.texture.needsUpdate = true;
   };
 
-  const setArm = (a: typeof right, to: Pose, speed: number, dt: number) => {
-    const p = a.pose;
-    p.out = damp(p.out, to.out, speed, dt);
-    p.fwd = damp(p.fwd, to.fwd, speed, dt);
-    p.bend = damp(p.bend, to.bend, speed, dt);
-    p.side = damp(p.side, to.side, speed, dt);
-    a.shoulder.rotation.set(-p.fwd, 0, a.s * p.out);
-    a.elbow.rotation.set(-p.bend, 0, a.s * p.side);
-  };
-
-  let hop = 0;
-  let show = 0;
-  let lastMood: Mood = "idle";
+  const step = animate({ root, body, neck, shadow, right, left, pointer });
 
   return {
     root,
-    update(f) {
-      const { t, dt, mood } = f;
-      const move = f.calm ? 0.25 : 1;
-      if (mood === "happy" && lastMood !== "happy" && !f.calm) hop = 1;
-      lastMood = mood;
-
-      open = damp(open, f.mouth, 26, dt);
-      nextBlink -= dt;
-      if (nextBlink < 0) nextBlink = 2.2 + Math.random() * 2.8;
-      blink = nextBlink < 0.14 ? 1 - Math.abs(nextBlink - 0.07) / 0.07 : 0;
-
-      // Where it looks: at the student, up while thinking, at the board while writing.
-      const glance = f.pointing && Math.sin(t * 1.3) > -0.25;
-      const toBoard = f.board === "right" ? { x: 0.95, y: 0.15 } : { x: 0.2, y: 1 };
-      const aim = glance ? toBoard : mood === "thinking" ? { x: -0.55, y: 0.8 } : f.look;
-      gaze.x = damp(gaze.x, aim.x, 7, dt);
-      gaze.y = damp(gaze.y, aim.y, 7, dt);
-
-      hop = Math.max(0, hop - dt * 1.7);
-      const jump = Math.sin(hop * Math.PI) * 0.16;
-      const breathe = Math.sin(t * 1.9) * 0.012 * move;
-      root.position.y = jump;
-      shadow.position.y = 0.004 - jump;
-      body.scale.set(1 - breathe * 0.4, 1 + breathe, 1 - breathe * 0.4);
-      body.rotation.z = Math.sin(t * 0.8) * 0.016 * move;
-      root.rotation.y = damp(root.rotation.y, f.pointing && f.board === "right" ? 0.34 : gaze.x * 0.1, 4, dt);
-
-      const nod = mood === "speaking" ? Math.sin(t * 5.2) * 0.035 * move + open * 0.045 : mood === "listening" ? Math.max(0, Math.sin(t * 1.6)) * 0.07 * move : 0;
-      neck.position.y = 1.32 + breathe * 0.8;
-      neck.rotation.x = damp(neck.rotation.x, -gaze.y * 0.24 + nod, 9, dt);
-      neck.rotation.y = damp(neck.rotation.y, gaze.x * 0.42, 6, dt);
-      neck.rotation.z = damp(neck.rotation.z, (mood === "listening" ? -0.13 : mood === "thinking" ? 0.09 : 0) + Math.sin(t * 0.9) * 0.022 * move, 5, dt);
-
-      const talk = mood === "speaking";
-      const a = Math.sin(t * 2.3);
-      const b = Math.sin(t * 1.7 + 1.4);
-      let r: Pose = { out: 0.22, fwd: 0.05, bend: 0.3, side: 0 };
-      let l: Pose = { out: 0.22, fwd: 0.05, bend: 0.3, side: 0 };
-      if (talk) {
-        r = { out: 0.42 + a * 0.14 * move, fwd: 0.35 + b * 0.1 * move, bend: 1.45 + a * 0.3 * move, side: 0.35 };
-        l = { out: 0.38 + b * 0.14 * move, fwd: 0.3 - a * 0.1 * move, bend: 1.3 + b * 0.35 * move, side: 0.3 };
-      }
-      if (mood === "listening") l = { out: 1.22, fwd: 0.2, bend: 0.1, side: 2.12 };
-      if (mood === "thinking") r = { out: 0.3, fwd: 0.95, bend: 1.75, side: -0.55 };
-      if (mood === "hello") r = { out: 2.05, fwd: 0.12, bend: 0, side: 0.42 + Math.sin(t * 8) * 0.34 * move };
-      if (mood === "happy") {
-        r = { out: 2.35, fwd: 0.1, bend: 0, side: 0.25 + a * 0.15 };
-        l = { out: 2.35, fwd: 0.1, bend: 0, side: 0.25 + b * 0.15 };
-      }
-      if (f.pointing)
-        r =
-          f.board === "right"
-            ? { out: 1.72 + a * 0.08 * move, fwd: 0.1, bend: 0.05, side: 0.08 + b * 0.1 * move }
-            : { out: 2.55 + a * 0.1 * move, fwd: 0.15, bend: 0.05, side: 0.1 + b * 0.1 * move };
-      setArm(right, r, 7, dt);
-      setArm(left, l, 7, dt);
-      show = damp(show, f.pointing ? 1 : 0, 9, dt);
-      pointer.scale.setScalar(Math.max(0.001, show));
-      pointer.visible = show > 0.03;
+    height: 2.62,
+    update(frame) {
+      const f = step(frame);
+      const { t, mood } = frame;
+      const { open } = f;
+      const move = frame.calm ? 0.25 : 1;
 
       // The flame flickers, and grows with the voice.
       const flicker = 1 + (Math.sin(t * 11) * 0.05 + Math.sin(t * 17.3) * 0.04) * move;

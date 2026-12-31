@@ -56,7 +56,7 @@ export interface ServerSpeaker {
   lastError: () => string;
 }
 
-export function serverSpeaker(): ServerSpeaker {
+export function serverSpeaker(man: () => boolean): ServerSpeaker {
   const audio = (player ??= new Audio());
   const cache = new Map<string, Promise<string | null>>();
   const controllers = new Set<AbortController>();
@@ -73,7 +73,7 @@ export function serverSpeaker(): ServerSpeaker {
       p = fetch("/api/speech/tts", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, man: man() }),
         signal: c.signal,
       })
         .then(async (r) => {

@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { parseBoard } from "@/lib/board/parse";
 import { stepDuration, writeDuration } from "@/lib/board/timing";
 import { useChatStore } from "@/lib/chat/store";
+import { castById } from "@/lib/cast";
+import { CastButton, useCast } from "./CastPicker";
 import type { Teacher } from "@/lib/teachers";
 import { createVoiceEngine, type Listener, type VoiceEngine } from "@/lib/voice/engines";
 import { unlockAudio } from "@/lib/voice/server-engine";
@@ -20,7 +22,7 @@ import { StepView } from "@/components/board/Board";
 import { ChalkText, ChalkWrite } from "@/components/board/Chalk";
 import { Orb } from "@/components/ui/Orb";
 import { VisualBody, visualTitle } from "@/components/visuals/VisualLayer";
-import type { BoardSide, Mood } from "./character";
+import type { BoardSide, Mood } from "./rig";
 
 // three.js and the character load after the page itself, so the lesson opens fast on slow internet.
 const TeacherAvatar = dynamic(() => import("./TeacherAvatar"), {
@@ -72,6 +74,11 @@ const useUpright = () =>
 
 export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const studentName = useChatStore((s) => s.settings.studentName);
+  const cast = useCast();
+  const man = useRef(false);
+  useEffect(() => {
+    man.current = castById(cast ?? undefined).man;
+  }, [cast]);
   const [status, setStatus] = useState<Status>("idle");
   const [lines, setLines] = useState<Line[]>([]);
   const [partial, setPartial] = useState("");
@@ -291,7 +298,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     set("connecting");
     const opening = ++turnId.current;
     try {
-      const e = await createVoiceEngine();
+      const e = await createVoiceEngine(() => man.current);
       if (turnId.current !== opening) {
         e.dispose();
         return;
@@ -398,6 +405,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
             </span>
           </p>
         </div>
+        <CastButton />
         {engineInfo && (
           <span
             className="lesson-chip"
@@ -460,7 +468,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
           </div>
 
           <div className="lesson-teacher-spot">
-            <TeacherAvatar color={teacher.color} sign={teacher.sign} mood={mood} pointing={live && pointing} board={boardSide} />
+            {cast && <TeacherAvatar who={cast} color={teacher.color} sign={teacher.sign} mood={mood} pointing={live && pointing} board={boardSide} />}
           </div>
           {status === "speaking" && lastTeacher?.text && <p className="lesson-subtitle">{lastTeacher.text.split(/(?<=[.!?؟…۔])\s+/).at(-1)}</p>}
         </div>

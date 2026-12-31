@@ -66,15 +66,17 @@ function hint(status: number, body: string): string {
   return "";
 }
 
-/** A ready-made voice every account can use, also on the free plan (Sarah). */
+/** Ready-made voices every account can use, also on the free plan: Sarah and George. */
 const DEFAULT_VOICE = "EXAVITQu4vr4xnSDxMaL";
+const DEFAULT_MAN = "JBFqnCBsd6RMkjVDRZzb";
 
 /** Dari text → MP3 audio (a streaming response body). Tries the newest Persian-capable models in turn. */
-export async function synthesize(text: string, signal?: AbortSignal): Promise<Response> {
+export async function synthesize(text: string, { man, signal }: { man?: boolean; signal?: AbortSignal } = {}): Promise<Response> {
   const key = env("ELEVENLABS_API_KEY");
   if (!key) throw new VoiceError("صدای معلم تنظیم نشده است.", 503);
-  // A ready-made voice every account has (Sarah); change it with ELEVENLABS_VOICE_ID.
-  let voice = env("ELEVENLABS_VOICE_ID") || DEFAULT_VOICE;
+  // Change the voices with ELEVENLABS_VOICE_ID and ELEVENLABS_VOICE_ID_MAN.
+  const standard = man ? DEFAULT_MAN : DEFAULT_VOICE;
+  let voice = env(man ? "ELEVENLABS_VOICE_ID_MAN" : "ELEVENLABS_VOICE_ID") || standard;
   const models = [...new Set([env("ELEVENLABS_MODEL"), "eleven_v3", "eleven_multilingual_v2"].filter(Boolean))];
   let last = "";
   for (let i = 0; i < models.length; i++) {
@@ -91,8 +93,8 @@ export async function synthesize(text: string, signal?: AbortSignal): Promise<Re
     console.error("[voice] ElevenLabs TTS failed", model, last);
     const h = hint(res.status, body);
     // The free plan refuses Voice Library voices through the API: use the default voice instead.
-    if (/library voices/i.test(body) && voice !== DEFAULT_VOICE) {
-      voice = DEFAULT_VOICE;
+    if (/library voices/i.test(body) && voice !== standard) {
+      voice = standard;
       i--;
       continue;
     }

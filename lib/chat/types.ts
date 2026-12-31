@@ -1,3 +1,4 @@
+import type { CastId } from "@/lib/cast";
 import type { BoardSpeed } from "@/lib/board/timing";
 import type { QuizResult } from "@/lib/quiz/types";
 import type { ChatAttachment, SourceRef } from "@/lib/stream-protocol";
@@ -48,4 +49,6 @@ export interface Settings {
   boardSpeed: BoardSpeed;
   /** Sound effects in the full-screen exam. */
   quizSound: boolean;
+  /** Which 3D character teaches the voice lessons (lib/cast.ts). */
+  cast: CastId;
 }

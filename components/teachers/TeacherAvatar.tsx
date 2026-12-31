@@ -5,16 +5,21 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { mouth } from "@/lib/voice/mouth";
 import { Orb } from "@/components/ui/Orb";
-import { createCharacter, type BoardSide, type Character, type Mood } from "./character";
+import type { CastId } from "@/lib/cast";
+import { createRobot } from "./character";
+import { createHuman } from "./humans";
+import type { BoardSide, Character, Mood } from "./rig";
 
 /** The 3D teacher on a transparent canvas that fills its box. Falls back to the orb without WebGL. */
 export default function TeacherAvatar({
+  who,
   color,
   sign,
   mood,
   pointing = false,
   board = "right",
 }: {
+  who: CastId;
   color: string;
   sign: string;
   mood: Mood;
@@ -65,8 +70,9 @@ export default function TeacherAvatar({
       .catch(() => {})
       .then(() => {
         if (stopped) return;
-        character = createCharacter(color, sign);
+        character = who === "robot" ? createRobot(color, sign) : createHuman(who, color, sign);
         scene.add(character.root);
+        fit();
       });
 
     const fit = () => {
@@ -77,10 +83,11 @@ export default function TeacherAvatar({
       // Always show the whole character; beside a board, leave room for the arm that points at it.
       const beside = state.current.board === "right";
       const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
-      const distance = Math.max(2.75 / 2 / half, (beside ? 2.5 : 1.95) / 2 / half / camera.aspect);
-      const x = beside ? 0.36 : 0;
-      camera.position.set(x, 1.5, distance + 0.5);
-      camera.lookAt(x, 1.27, 0);
+      const tall = (character?.height ?? 2.62) + 0.14;
+      const distance = Math.max(tall / 2 / half, ((beside ? 0.955 : 0.745) * tall) / 2 / half / camera.aspect);
+      const x = beside ? 0.137 * tall : 0;
+      camera.position.set(x, tall * 0.545, distance + 0.5);
+      camera.lookAt(x, tall * 0.462, 0);
       camera.updateProjectionMatrix();
     };
     const observer = new ResizeObserver(fit);
@@ -124,7 +131,7 @@ export default function TeacherAvatar({
       renderer.dispose();
       renderer.domElement.remove();
     };
-  }, [color, sign, board]);
+  }, [who, color, sign, board]);
 
   return (
     <div ref={box} className="avatar" role="img" aria-label="معلم سه‌بعدی">

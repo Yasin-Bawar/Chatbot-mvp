@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_CAST } from "@/lib/cast";
 import { del, get, set } from "idb-keyval";
 import { nanoid } from "nanoid";
 import { create } from "zustand";
@@ -94,6 +95,7 @@ const DEFAULT_SETTINGS: Settings = {
   askedName: false,
   boardSpeed: "normal",
   quizSound: true,
+  cast: DEFAULT_CAST,
 };
 
 function touch(chat: Chat, messages: ChatMessage[]): Chat {

@@ -41,6 +41,7 @@ describe("buildChatPayload", () => {
     askedName: true,
     boardSpeed: "normal",
     quizSound: true,
+    cast: "ahmad",
   };
 
   it("keeps new attachments and replaces old ones over budget with a note", () => {
