@@ -117,7 +117,7 @@ export function LoginScreen() {
           {busy && <LoaderCircle className="size-4 animate-spin" />}
           ورود
         </button>
-        <p className="mt-4 text-xs leading-6 text-muted">نام کاربری و رمز را از مدیر بگیرید.</p>
+        <p className="mt-4 text-xs leading-6 text-muted">نام کاربری و رمز را از مکتب خود بگیرید.</p>
       </motion.form>
     </div>
   );

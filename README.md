@@ -105,14 +105,11 @@ The name, its Latin form and the tagline are in `lib/brand.ts`; changing them th
 
 ### Password
 
-The whole site needs a login at `/login`. For now there are two fixed accounts. Set `ADMIN_PASSWORD` and `TEACHER_PASSWORD` in Vercel: the ones in `lib/auth.ts` are only a fallback, and anyone who can see the repository can read them.
+The whole site needs a login at `/login`. There are no roles: **everyone is a student** and uses the username `student`. Set `STUDENT_PASSWORD` in Vercel (the one in `lib/auth.ts` is only a fallback, and public). Each device that logs in gets its own **20 AI questions a day** (chat and voice together, counted from midnight Kabul time). Students can use the library's books in a chat, but cannot open the library page or change books.
 
-| Username | Can do |
-| --- | --- |
-| `admin` | everything, no daily limit |
-| `teacher` | chat, voice teachers and visuals; **20 AI questions a day** (chat and voice together, counted from midnight Kabul time); **no library** (the page and adding or deleting books are blocked; books already in the library can still be used in a chat) |
+To add books, set `ADMIN_PASSWORD` in Vercel and log in as `admin`; without it that login does not exist.
 
-A login lasts 30 days (an HTTP-only cookie signed with HMAC; set `AUTH_SECRET` to a long random value). Changing a password in `lib/auth.ts` logs that account out. `proxy.ts` sends pages to `/login` and answers API calls with 401, but leaves open the login itself, the background book worker and Vercel Blob's signed upload callbacks (the upload route itself only gives upload permission to the admin). The daily count is stored in the database (`user_questions`).
+A login lasts 30 days (an HTTP-only cookie signed with HMAC; set `AUTH_SECRET` to a long random value). Changing a password logs its users out. `proxy.ts` sends pages to `/login` and answers API calls with 401, but leaves open the login itself, the background book worker and Vercel Blob's signed upload callbacks (the upload route itself only gives upload permission to the admin). The daily count is stored in the database (`user_questions`).
 
 ### «نمایش‌ها»: every visual in one place
 

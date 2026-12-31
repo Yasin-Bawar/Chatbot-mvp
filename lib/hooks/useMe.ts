@@ -34,7 +34,7 @@ const subscribe = (l: () => void) => {
 };
 const EMPTY: Me = { user: null, usedToday: null, loaded: false };
 
-/** The logged-in account: name, role and daily limit (loaded once per page visit). */
+/** The logged-in account: name and daily limit (loaded once per page visit). */
 export function useMe(): Me {
   useEffect(() => {
     if (!loading) void refreshMe();

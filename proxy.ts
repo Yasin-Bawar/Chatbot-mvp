@@ -3,7 +3,7 @@ import { canUseLibrary, SESSION_COOKIE, userFromSession } from "@/lib/auth";
 
 /**
  * Login gate (see lib/auth.ts). Pages redirect to /login; API calls get 401.
- * The teacher account cannot open the library or change books.
+ * Students cannot open the library or change books.
  * Left open: the login itself, the background book worker (it calls itself
  * and runs from a cron) and Vercel Blob's signed upload callbacks.
  */
@@ -27,7 +27,7 @@ export async function proxy(request: NextRequest) {
       }
       // Reading books in a chat is fine; adding, re-reading or deleting them is not.
       if (pathname.startsWith("/api/books") && request.method !== "GET") {
-        return NextResponse.json({ error: "forbidden", message: "کتابخانه فقط برای مدیر است." }, { status: 403 });
+        return NextResponse.json({ error: "forbidden", message: "شاگردان نمی‌توانند کتاب‌ها را تغییر دهند." }, { status: 403 });
       }
     }
     return NextResponse.next();

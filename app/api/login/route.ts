@@ -10,7 +10,7 @@ export async function GET() {
   const jar = await cookies();
   const user = await userFromSession(jar.get(SESSION_COOKIE)?.value);
   let usedToday: number | null = null;
-  if (user?.dailyLimit != null && isDbConfigured()) usedToday = await questionsToday(user.username).catch(() => null);
+  if (user?.dailyLimit != null && isDbConfigured()) usedToday = await questionsToday(user.id).catch(() => null);
   return Response.json({ loggedIn: Boolean(user), user, usedToday }, { headers: { "Cache-Control": "no-store" } });
 }
 

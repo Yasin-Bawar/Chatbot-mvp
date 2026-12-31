@@ -62,30 +62,39 @@ describe("voice teacher stream", () => {
   });
 });
 
-describe("login accounts", () => {
-  const env = { AUTH_SECRET: "test-secret" };
+describe("login", () => {
+  const env = { AUTH_SECRET: "test-secret", STUDENT_PASSWORD: "stu-pass" };
+  const owner = { ...env, ADMIN_PASSWORD: "own-pass" };
 
-  it("accepts only the right username and password", () => {
-    expect(checkLogin("admin", "Yasin2025@")?.role).toBe("admin");
-    expect(checkLogin(" Teacher ", "12345678")).toMatchObject({ username: "teacher", role: "teacher", dailyLimit: 20 });
-    expect(checkLogin("teacher", "Yasin2025@")).toBeNull();
-    expect(checkLogin("admin", "")).toBeNull();
-    expect(checkLogin("nobody", "12345678")).toBeNull();
-  });
-
-  it("only the admin may use the library", () => {
-    expect(canUseLibrary(checkLogin("admin", "Yasin2025@"))).toBe(true);
-    expect(canUseLibrary(checkLogin("teacher", "12345678"))).toBe(false);
+  it("everyone is a student, with a daily limit and no library", () => {
+    const student = checkLogin(" Student ", "stu-pass", env);
+    expect(student).toMatchObject({ username: "student", dailyLimit: 20 });
+    expect(canUseLibrary(student)).toBe(false);
+    expect(checkLogin("student", "wrong", env)).toBeNull();
+    expect(checkLogin("teacher", "12345678", env)).toBeNull();
     expect(canUseLibrary(null)).toBe(false);
   });
 
-  it("a session names its account and cannot be forged", async () => {
-    const cookie = await sessionFor("teacher", env);
-    expect((await userFromSession(cookie, env))?.username).toBe("teacher");
-    expect(await userFromSession(cookie.replace(/^teacher/, "admin"), env)).toBeNull();
-    expect(await userFromSession("admin.forged", env)).toBeNull();
-    expect(await userFromSession(undefined, env)).toBeNull();
-    expect(await userFromSession(cookie, { AUTH_SECRET: "another" })).toBeNull();
+  it("the site's owner can log in only when ADMIN_PASSWORD is set", () => {
+    expect(checkLogin("admin", "Yasin2025@", env)).toBeNull();
+    expect(checkLogin("admin", "", env)).toBeNull();
+    expect(canUseLibrary(checkLogin("admin", "own-pass", owner))).toBe(true);
+  });
+
+  it("students who share the login each get their own session", async () => {
+    const one = await userFromSession(await sessionFor("student", env), env);
+    const two = await userFromSession(await sessionFor("student", env), env);
+    expect(one?.username).toBe("student");
+    expect(one?.id).not.toBe(two?.id);
+  });
+
+  it("a session cannot be forged or changed", async () => {
+    const cookie = await sessionFor("student", owner);
+    expect(await userFromSession(cookie.replace(/^student/, "admin"), owner)).toBeNull();
+    expect(await userFromSession(cookie.replace(/~./, "~x"), owner)).toBeNull();
+    for (const bad of ["student.forged", "student~1.forged", undefined]) expect(await userFromSession(bad, owner)).toBeNull();
+    expect(await userFromSession(cookie, { ...owner, AUTH_SECRET: "another" })).toBeNull();
+    expect(await userFromSession(cookie, { ...owner, STUDENT_PASSWORD: "new" })).toBeNull();
   });
 });
 
