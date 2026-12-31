@@ -14,9 +14,11 @@ import { CastButton, useCast } from "./CastPicker";
 import type { Teacher } from "@/lib/teachers";
 import { createVoiceEngine, type Listener, type VoiceEngine } from "@/lib/voice/engines";
 import { unlockAudio } from "@/lib/voice/server-engine";
-import { boardRaw, soundsLikeEcho, TeacherStream, type TeacherChunk } from "@/lib/voice/stream";
+import { boardRaw, rawItem, soundsLikeEcho, TeacherStream, type TeacherItem } from "@/lib/voice/stream";
 import { cn } from "@/lib/utils";
 import { parseVisual } from "@/lib/visuals/parse";
+import { clearActs, onAct, takeActs } from "@/lib/visuals/acts";
+import { applyChange } from "@/lib/visuals/change";
 import { VISUAL_LANGS, type VisualKind, type VisualSpec } from "@/lib/visuals/types";
 import { StepView } from "@/components/board/Board";
 import { ChalkText, ChalkWrite } from "@/components/board/Chalk";
@@ -86,6 +88,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   // Bumped when the board is wiped, so new steps get fresh keys (and write themselves again).
   const [boardGen, setBoardGen] = useState(0);
   const [visual, setVisual] = useState<VisualSpec | null>(null);
+  /** The teacher waits for the student to answer on the visual itself (a tap, a slider). */
+  const [asking, setAsking] = useState(false);
   const [glad, setGlad] = useState(false);
   const [pointing, setPointing] = useState(false);
   const [micOn, setMicOn] = useState(true);
@@ -100,7 +104,11 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const history = useRef<Turn[]>([]);
   const turnId = useRef(0);
   const abort = useRef<AbortController | null>(null);
-  const liveRaw = useRef<string | null>(null);
+  /** What the teacher already said and showed in the answer that is running; null when none is. */
+  const performed = useRef<string[] | null>(null);
+  /** The last visual of the lesson: the teacher can change it, also when the board covers it. */
+  const stage = useRef<VisualSpec | null>(null);
+  const askTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speaking = useRef("");
   const statusRef = useRef<Status>("idle");
   const heard = useRef("");
@@ -129,9 +137,9 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     turnId.current++;
     abort.current?.abort();
     engine.current?.stopSpeaking();
-    if (liveRaw.current !== null) {
-      history.current.push({ role: "assistant", text: `${liveRaw.current}\n[the student interrupted here]` });
-      liveRaw.current = null;
+    if (performed.current) {
+      history.current.push({ role: "assistant", text: `${performed.current.join("\n")}\n[the student interrupted here]`.trim() });
+      performed.current = null;
     }
     interruptedRef.current = true;
     set("listening");
@@ -140,7 +148,10 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const send = useCallback(
     async (text: string, hidden = false) => {
       const id = ++turnId.current;
-      const said = interruptedRef.current ? `[interrupted] ${text}` : text;
+      if (askTimer.current) clearTimeout(askTimer.current);
+      setAsking(false);
+      const acts = takeActs();
+      const said = [interruptedRef.current ? "[interrupted]" : "", acts, text].filter(Boolean).join(" ");
       interruptedRef.current = false;
       history.current.push({ role: "user", text: said });
       if (!hidden) setLines((l) => [...l, { role: "student", text }]);
@@ -150,42 +161,52 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
 
       const ctrl = new AbortController();
       abort.current = ctrl;
-      liveRaw.current = "";
+      const done: string[] = [];
+      performed.current = done;
+      let raw = "";
       const parser = new TeacherStream();
       let queue = Promise.resolve();
 
-      const take = (c: TeacherChunk) => {
-        if (c.clear) {
+      const show = (spec: VisualSpec) => {
+        stage.current = spec;
+        setVisual(spec);
+        setAsking(spec.cue?.ask ?? false);
+        point(4);
+      };
+      /** Everything happens in the teacher's order: the map moves when its sentence is spoken. */
+      const perform = async (item: TeacherItem) => {
+        done.push(rawItem(item));
+        if (item.do === "clear") {
           setBoard([]);
           setBoardGen((g) => g + 1);
-        }
-        if (c.board.length || c.clear) setVisual(null); // back to the board
-        if (c.board.length) {
-          setBoard((b) => [...b, ...c.board]);
-          const steps = parseBoard(boardRaw(c.board)).steps;
-          point(steps.reduce((sum, step) => sum + stepDuration(step), 2));
-        }
-        if (c.show && VISUAL_LANGS.includes(c.show.kind as VisualKind)) {
-          const spec = parseVisual(c.show.kind as VisualKind, c.show.json);
-          if (spec) {
-            setVisual(spec);
-            point(5);
-          }
-        }
-        for (const sentence of c.speech) {
-          engine.current?.prefetch?.(sentence); // prepare the voice while earlier sentences play
-          queue = queue.then(async () => {
-            if (turnId.current !== id) return;
-            speaking.current = sentence;
-            setLines((l) => {
-              const last = l[l.length - 1];
-              return last?.role === "teacher" ? [...l.slice(0, -1), { ...last, text: `${last.text} ${sentence}`.trim() }] : l;
-            });
-            set("speaking");
-            setGlad(PRAISE.test(sentence));
-            await engine.current?.speak(sentence);
-            if (turnId.current === id) setVoiceError(engine.current?.speakError?.() ?? "");
+          setVisual(null);
+        } else if (item.do === "board") {
+          setBoard((b) => [...b, item.json]);
+          setVisual(null); // back to the board
+          point(parseBoard(boardRaw([item.json])).steps.reduce((sum, step) => sum + stepDuration(step), 2));
+        } else if (item.do === "show") {
+          const spec = VISUAL_LANGS.includes(item.kind as VisualKind) ? parseVisual(item.kind as VisualKind, item.json) : null;
+          if (spec) show(spec);
+        } else if (item.do === "change") {
+          const spec = stage.current && applyChange(stage.current, item.json);
+          if (spec) show(spec);
+          else if (stage.current) setVisual(stage.current); // nothing new, but it is what the teacher talks about
+        } else {
+          speaking.current = item.text;
+          setLines((l) => {
+            const last = l[l.length - 1];
+            return last?.role === "teacher" ? [...l.slice(0, -1), { ...last, text: `${last.text} ${item.text}`.trim() }] : l;
           });
+          set("speaking");
+          setGlad(PRAISE.test(item.text));
+          await engine.current?.speak(item.text);
+          if (turnId.current === id) setVoiceError(engine.current?.speakError?.() ?? "");
+        }
+      };
+      const take = (items: TeacherItem[]) => {
+        for (const item of items) {
+          if (item.do === "say") engine.current?.prefetch?.(item.text); // prepare the voice while earlier sentences play
+          queue = queue.then(() => (turnId.current === id ? perform(item) : undefined));
         }
       };
 
@@ -207,25 +228,36 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
           if (done) break;
           const chunk = decoder.decode(value, { stream: true });
           if (turnId.current !== id) return;
-          liveRaw.current = (liveRaw.current ?? "") + chunk;
+          raw += chunk;
           take(parser.push(chunk));
         }
         take(parser.flush());
-        if (turnId.current !== id) return;
-        history.current.push({ role: "assistant", text: liveRaw.current ?? "" });
-        liveRaw.current = null;
         await queue;
-        if (turnId.current === id) set("listening"); // the lesson goes on until «پایان درس», also with the microphone off
+        if (turnId.current !== id) return; // interrupted: only what was really said is remembered
+        history.current.push({ role: "assistant", text: raw });
+        performed.current = null;
+        set("listening"); // the lesson goes on until «پایان درس», also with the microphone off
       } catch (err) {
         if (turnId.current !== id) return;
         console.error(err);
-        liveRaw.current = null;
+        performed.current = null;
         setError((err as { userMessage?: string }).userMessage ?? "جواب نرسید. انترنت را بررسی کنید و دوباره بگویید.");
         set("listening"); // the lesson goes on until «پایان درس», also with the microphone off
       }
     },
     [teacher.id, point],
   );
+
+  // The teacher asked to find or set something on the visual: doing it is the answer.
+  useEffect(() => {
+    if (!asking) return;
+    return onAct(() => {
+      if (askTimer.current) clearTimeout(askTimer.current);
+      askTimer.current = setTimeout(() => {
+        if (statusRef.current === "listening" && !heard.current) void send("[this is the student's answer to your question]", true);
+      }, 1500);
+    });
+  }, [asking, send]);
 
   /** What the student said, once they pause. */
   const heardFinal = useCallback(
@@ -290,6 +322,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     setVoiceError("");
     setBoard([]);
     setVisual(null);
+    stage.current = null;
+    clearActs();
     setLines([]);
     history.current = [];
     setMicOn(true); // every lesson starts with the microphone on
@@ -323,7 +357,9 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     if (timer.current) clearTimeout(timer.current);
     engine.current?.dispose();
     engine.current = null;
-    liveRaw.current = null;
+    performed.current = null;
+    if (askTimer.current) clearTimeout(askTimer.current);
+    setAsking(false);
     setPartial("");
     setGlad(false);
     set("idle");
@@ -435,6 +471,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
                 <div className="lesson-visual">
                   <div className="lesson-visual-bar">
                     <span className="min-w-0 flex-1 truncate">{visualTitle(visual)}</span>
+                    {asking && status === "listening" && <span className="lesson-ask">جواب را همین‌جا نشان بده</span>}
                     <button type="button" onClick={() => setVisual(null)}>
                       <Undo2 className="size-4" /> تخته
                     </button>

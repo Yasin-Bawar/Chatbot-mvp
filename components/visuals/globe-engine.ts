@@ -32,7 +32,8 @@ export interface GlobeEvents {
   /** The student picked a country in "countries" mode (null: closed). */
   onPick: (country: CountryInfo | null) => void;
   /** The student tapped a country. */
-  onTap: (name: string) => void;
+  /** `what`: the country (and the province or old empire) under the finger, for the teacher. */
+  onTap: (what: string) => void;
 }
 
 export interface GlobeEngine {
@@ -651,12 +652,23 @@ export function createGlobe(mount: HTMLDivElement, events: GlobeEvents, first: G
     const country = world.countries.find((c) => pointInPolygons(lon, lat, polygonsOf(c.geometry)));
     if (!country) return;
     const name = country.properties.name;
-    events.onTap(faName(name));
+    const inRings = (rings: readonly Ring[]) => pointInPolygons(lon, lat, [rings.map((r) => r.points)]);
+    const province = spec.provinces || spec.areas.some((a) => a.provinces.length) ? provinces.find((p) => inRings(p.shape)) : undefined;
+    const old = spec.empires.filter((e) => {
+      const maps = empires.get(e.id);
+      const at = e.year ?? year;
+      return maps && at !== null && inRings(maps.shapes[maps.frames.indexOf(frameFor(maps.frames, at))]);
+    });
+    events.onTap(
+      [province && `the province of ${province.name}`, ...old.map((e) => `inside the ${EMPIRE_BY_ID.get(e.id)!.en} of ${e.year ?? year}`), `${name} today`, `at ${lat.toFixed(1)}, ${lon.toFixed(1)}`]
+        .filter(Boolean)
+        .join(", "),
+    );
     if (countriesOn) {
       pick(name, false);
       return;
     }
-    tapLabel.el.textContent = past() ? `امروز: ${faName(name)}` : faName(name);
+    tapLabel.el.textContent = province ? `ولایت ${province.fa}` : past() ? `امروز: ${faName(name)}` : faName(name);
     tapLabel.size = undefined;
     tapLabel.position.copy(hit.point).multiplyScalar(1.03);
     tapLabel.visible = true;
@@ -687,7 +699,14 @@ export function createGlobe(mount: HTMLDivElement, events: GlobeEvents, first: G
       if (spec.provinces) rings.push(...provinces.flatMap((p) => p.shape));
       target = fit(rings);
     } else if (spec.provinces) target = fit(provinces.flatMap((p) => p.shape));
-    else if (spec.markers[0]) target = { lat: spec.markers[0].lat, lon: spec.markers[0].lon, distance: distanceOf(spec.zoom) };
+    else if (spec.highlight.length || spec.markers.length + spec.routes.length + spec.arrows.length > 1) {
+      const rings = spec.highlight.flatMap((h) => {
+        const name = resolveCountry(h.name, world!.names);
+        return name ? world!.rings[world!.names.indexOf(name)] : [];
+      });
+      const spots = [...spec.markers.map((m) => [m.lat, m.lon] as [number, number]), ...spec.routes.flatMap((r) => r.points), ...spec.arrows.flatMap((a) => a.points)];
+      target = fit([...rings, ...spots.map(([lat, lon]) => spotRing(lat, lon))]);
+    } else if (spec.markers[0]) target = { lat: spec.markers[0].lat, lon: spec.markers[0].lon, distance: distanceOf(spec.zoom) };
     else target = null;
   };
 
@@ -807,6 +826,12 @@ function nameSpot([lat, lon]: [number, number], seat: { lat: number; lon: number
     }
   }
   return best;
+}
+
+/** Some room around a single place, so that the camera keeps a little distance from it. */
+function spotRing(lat: number, lon: number): Ring {
+  const [w, e, s, n] = [lon - 2, lon + 2, Math.max(-88, lat - 1.6), Math.min(88, lat + 1.6)];
+  return { w, e, s, n, points: [[w, s], [e, s], [e, n], [w, n]] };
 }
 
 /** Colours for areas without one of their own. */

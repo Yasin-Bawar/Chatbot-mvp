@@ -1,9 +1,10 @@
 "use client";
 
 import { Pause, Play, RotateCcw } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { noteAct, noteScreen } from "@/lib/visuals/acts";
 import { GRAVITY_PRESETS, initialParams, SIM_PARAMS, temperatureRange, USES_GRAVITY, type ParamDef } from "@/lib/visuals/physics";
-import type { SimSpec, SimType } from "@/lib/visuals/types";
+import type { Cue, SimSpec, SimType } from "@/lib/visuals/types";
 import { fmt } from "./format";
 import { AtomCanvas, atomReadouts } from "./sims/Atom";
 import { CircuitCanvas, circuitReadouts } from "./sims/Circuit";
@@ -100,21 +101,69 @@ function Slider({ def, value, onChange }: { def: ParamDef; value: number; onChan
   );
 }
 
-export default function Sim({ spec, accent }: { spec: SimSpec; accent: string }) {
+/** Where the teacher wants the sliders. */
+function paramsOf(spec: SimSpec, defs: ParamDef[]): Record<string, number> {
+  const base = initialParams(spec.type, spec.params);
+  if (spec.type === "states") {
+    const t = defs.find((d) => d.key === "temperature")!;
+    base.temperature =
+      typeof spec.params.temperature === "number" ? Math.min(t.max, Math.max(t.min, spec.params.temperature)) : t.value;
+  }
+  return base;
+}
+
+/** The teacher moves a slider this long, so that the student sees it happen. */
+const SLIDE_MS = 700;
+
+export default function Sim({ spec, accent }: { spec: SimSpec & { cue?: Cue }; accent: string }) {
   const defs = useMemo(() => paramDefs(spec), [spec]);
-  const [p, setP] = useState(() => {
-    const base = initialParams(spec.type, spec.params);
-    if (spec.type === "states") {
-      const t = defs.find((d) => d.key === "temperature")!;
-      base.temperature =
-        typeof spec.params.temperature === "number" ? Math.min(t.max, Math.max(t.min, spec.params.temperature)) : t.value;
-    }
-    return base;
-  });
-  const [playing, setPlaying] = useState(true);
+  const [p, setP] = useState(() => paramsOf(spec, defs));
+  const [playing, setPlaying] = useState(spec.cue?.play ?? true);
   const [run, setRun] = useState(0);
+
+  // The teacher changed the experiment: play, pause and "again" at once…
+  const [shown, setShown] = useState(spec);
+  if (shown !== spec) {
+    setShown(spec);
+    if (spec.cue?.play !== undefined) setPlaying(spec.cue.play);
+    if (spec.cue?.restart) {
+      setRun(run + 1);
+      setPlaying(true);
+    }
+  }
+  // …and the sliders move there.
+  const now = useRef(p);
+  useEffect(() => {
+    now.current = p;
+  }, [p]);
+  const first = useRef(spec);
+  useEffect(() => {
+    if (first.current === spec) return;
+    first.current = spec;
+    const from = now.current;
+    const to = paramsOf(spec, defs);
+    // Things that are counted or switched jump; the others slide.
+    const slides = defs.filter((d) => !d.options && d.key !== "z" && Math.abs(to[d.key] - from[d.key]) > d.step);
+    const began = performance.now();
+    const timer = setInterval(() => {
+      const t = Math.min(1, (performance.now() - began) / SLIDE_MS);
+      const at = { ...to };
+      if (t < 1) for (const d of slides) at[d.key] = from[d.key] + (to[d.key] - from[d.key]) * t * (2 - t);
+      setP(at);
+      if (t >= 1 || !slides.length) clearInterval(timer);
+    }, 30);
+    return () => clearInterval(timer);
+  }, [spec, defs]);
+
   const { Canvas, readouts } = EXPERIMENTS[spec.type];
   const hasGravity = USES_GRAVITY.includes(spec.type);
+
+  // The teacher works with the numbers on the screen, not with its own estimates.
+  useEffect(() => {
+    const settings = Object.entries(p).map(([k, v]) => `${k}=${Number(v.toFixed(2))}`);
+    const results = readouts(p, spec).map((r) => `${r.label} ${r.value}${r.unit ? ` ${r.unit}` : ""}`);
+    noteScreen(`${spec.type} ${settings.join(" ")}${results.length ? ` → ${results.join("، ")}` : ""}`);
+  }, [p, spec, readouts]);
 
   return (
     <div className="sim-layout">
@@ -161,7 +210,10 @@ export default function Sim({ spec, accent }: { spec: SimSpec; accent: string })
         {defs.map((def) => {
           const Control = def.options ? Choice : Slider;
           return (
-            <Control key={def.key} def={def} value={p[def.key]} onChange={(v) => setP((prev) => ({ ...prev, [def.key]: v }))} />
+            <Control key={def.key} def={def} value={p[def.key]} onChange={(v) => {
+                setP((prev) => ({ ...prev, [def.key]: v }));
+                noteAct(def.key, `set «${def.label}» to ${def.options ? `«${def.options[Math.round(v)]}»` : `${v}${def.unit ? ` ${def.unit}` : ""}`}`);
+              }} />
           );
         })}
 
@@ -171,7 +223,10 @@ export default function Sim({ spec, accent }: { spec: SimSpec; accent: string })
               <button
                 key={g.label}
                 type="button"
-                onClick={() => setP((prev) => ({ ...prev, g: g.g }))}
+                onClick={() => {
+                  setP((prev) => ({ ...prev, g: g.g }));
+                  noteAct("g", `chose the gravity of «${g.label}»`);
+                }}
                 data-active={Math.abs(p.g - g.g) < 0.05 ? "true" : undefined}
                 aria-pressed={Math.abs(p.g - g.g) < 0.05}
               >

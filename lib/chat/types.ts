@@ -24,6 +24,8 @@ export interface ChatMessage {
   status?: MessageStatus;
   error?: string;
   feedback?: "up" | "down" | null;
+  /** What the student did on a visual before writing this (for the teacher; not shown). */
+  context?: string;
   /** Set on the student's message that reports an exam result (shown as a result card). */
   quizResult?: QuizResult;
 }

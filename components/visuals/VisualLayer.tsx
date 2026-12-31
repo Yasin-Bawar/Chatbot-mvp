@@ -1,12 +1,14 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Atom, Earth, FlaskConical, LoaderCircle, Orbit, PersonStanding, X } from "lucide-react";
+import { Atom, ChevronLeft, ChevronRight, Earth, FlaskConical, LoaderCircle, Orbit, Pause, PersonStanding, Play, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { findPreset, formulaOf } from "@/lib/visuals/molecules";
 import { CHEMISTRY_SIMS } from "@/lib/visuals/physics";
+import { toFaDigits } from "@/lib/persian";
+import type { VisualStep } from "@/lib/visuals/change";
 import type { VisualSpec } from "@/lib/visuals/types";
 import { Markdown } from "@/components/markdown/Markdown";
 import { visualTheme } from "./theme";
@@ -40,11 +42,12 @@ export function visualTitle(spec: VisualSpec): string {
 }
 
 /** The interactive picture itself; fills its box. */
-function VisualPicture({ spec }: { spec: VisualSpec }) {
+function VisualPicture({ spec, inLesson }: { spec: VisualSpec; inLesson?: boolean }) {
   if (spec.kind === "globe") return <Globe spec={spec} />;
   if (spec.kind === "molecule") return <Molecule spec={spec} />;
-  if (spec.kind === "anatomy") return <Anatomy spec={spec} />;
-  return <Sim spec={spec} accent={visualTheme(spec).accent} />;
+  if (spec.kind === "anatomy") return <Anatomy spec={spec} quiet={inLesson} />;
+  // Another experiment starts fresh; the same one with new numbers moves its sliders there.
+  return <Sim key={`${spec.type}|${spec.equation ?? ""}|${spec.substance?.name ?? ""}`} spec={spec} accent={visualTheme(spec).accent} />;
 }
 
 /** A visual inside another screen (the stage of a voice lesson). */
@@ -57,14 +60,14 @@ export function VisualBody({ spec }: { spec: VisualSpec }) {
       style={{ "--accent": theme.accent, "--accent-soft": theme.accentSoft } as React.CSSProperties}
     >
       <div className="visual-body">
-        <VisualPicture spec={spec} />
+        <VisualPicture spec={spec} inLesson />
       </div>
     </div>
   );
 }
 
 /** The full-screen layer of a visual (shared by the chat cards and the «نمایش‌ها» page). */
-export function VisualLayer({ spec, open, onClose }: { spec: VisualSpec | null; open: boolean; onClose: () => void }) {
+export function VisualLayer({ spec, steps, open, onClose }: { spec: VisualSpec | null; steps?: VisualStep[]; open: boolean; onClose: () => void }) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
@@ -74,12 +77,14 @@ export function VisualLayer({ spec, open, onClose }: { spec: VisualSpec | null; 
 
   if (typeof document === "undefined") return null;
   return createPortal(
-    <AnimatePresence>{open && spec && <Overlay spec={spec} onClose={onClose} />}</AnimatePresence>,
+    <AnimatePresence>{open && spec && <Overlay spec={spec} steps={steps ?? []} onClose={onClose} />}</AnimatePresence>,
     document.body,
   );
 }
 
-function Overlay({ spec, onClose }: { spec: VisualSpec; onClose: () => void }) {
+function Overlay({ spec: whole, steps, onClose }: { spec: VisualSpec; steps: VisualStep[]; onClose: () => void }) {
+  const [step, setStep] = useState(0);
+  const spec = steps[step]?.spec ?? whole;
   const info = describeVisual(spec);
   const theme = visualTheme(spec);
   const title = visualTitle(spec);
@@ -120,8 +125,55 @@ function Overlay({ spec, onClose }: { spec: VisualSpec; onClose: () => void }) {
       >
         <VisualPicture spec={spec} />
       </motion.div>
-      {info.note && <Note text={info.note} />}
+      {steps.length ? <Steps steps={steps} at={step} onStep={setStep} /> : info.note && <Note text={info.note} />}
     </motion.div>
+  );
+}
+
+/** A visual that tells a story: the teacher's words for each step, with next, back and play. */
+function Steps({ steps, at, onStep }: { steps: VisualStep[]; at: number; onStep: (i: number) => void }) {
+  const [playing, setPlaying] = useState(false);
+  const last = at === steps.length - 1;
+  useEffect(() => {
+    if (!playing) return;
+    // Long enough to read the words and see the change.
+    const t = setTimeout(() => (last ? setPlaying(false) : onStep(at + 1)), Math.min(14, 3.5 + steps[at].text.length * 0.065) * 1000);
+    return () => clearTimeout(t);
+  }, [playing, at, last, steps, onStep]);
+  const go = (i: number) => {
+    setPlaying(false);
+    onStep(i);
+  };
+  return (
+    <div className="visual-steps">
+      <div className="visual-steps-text" aria-live="polite" key={at}>
+        <Markdown text={steps[at].text} />
+      </div>
+      <div className="visual-steps-bar">
+        <button type="button" className="visual-icon-btn" onClick={() => go(at - 1)} disabled={at === 0} aria-label="قدم قبلی">
+          <ChevronRight />
+        </button>
+        <button
+          type="button"
+          className="visual-icon-btn"
+          onClick={() => {
+            if (!playing && last) onStep(0);
+            setPlaying(!playing);
+          }}
+          aria-label={playing ? "ایست" : "پخش همه قدم‌ها"}
+        >
+          {playing ? <Pause /> : <Play />}
+        </button>
+        <span className="visual-steps-dots" aria-label={`قدم ${toFaDigits(String(at + 1))} از ${toFaDigits(String(steps.length))}`}>
+          {steps.map((_, i) => (
+            <button key={i} type="button" data-active={i === at ? "true" : undefined} onClick={() => go(i)} aria-label={`قدم ${toFaDigits(String(i + 1))}`} />
+          ))}
+        </span>
+        <button type="button" className="visual-steps-next" onClick={() => go(at + 1)} disabled={last}>
+          بعدی <ChevronLeft />
+        </button>
+      </div>
+    </div>
   );
 }
 

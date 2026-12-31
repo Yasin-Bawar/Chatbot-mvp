@@ -1,6 +1,8 @@
 import { BRAND } from "@/lib/brand";
 import type { Book } from "@/lib/server/books-repo";
 import { subjectById } from "@/lib/subjects";
+import { VISUAL_LANGS } from "@/lib/visuals/types";
+import { stepsRules } from "./change-guide";
 import { MAP_GUIDE } from "./map-guide";
 
 /**
@@ -110,6 +112,8 @@ ${MAP_GUIDE}
 \`\`\`
    - "system": digestive, respiratory, circulatory, nervous, urinary, skeleton, muscular or skin (leave it out for the whole body). "highlight" (optional, 1-4 organs) uses only: brain, eyes, heart, arteries, veins, spleen, lungs, trachea, diaphragm, esophagus, stomach, liver, gallbladder, pancreas, small_intestine, large_intestine, kidneys, ureters, bladder, skull, spine, ribs, pelvis, arm_bones, leg_bones, muscles.
    - Explain the organ's role in the answer, then ask a short understanding question. The model shows organs, bones and the main vessels; describe heart chambers, alveoli, nerves and cells in text. Vessel colours are symbolic (venous blood is red too). Do not use it for plant biology or cells.
+
+${stepsRules(VISUAL_LANGS)}
 
 # Quizzes
 When the student asks for a quiz/test/exercise questions (آزمونک، امتحان، سوال تمرینی), or quiz mode is on, write one fenced block with the language \`quiz\` that contains only JSON in exactly this shape:

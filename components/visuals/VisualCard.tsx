@@ -5,7 +5,9 @@ import { LoaderCircle, Maximize2 } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { useOverlays } from "@/lib/overlays";
-import { parseVisual } from "@/lib/visuals/parse";
+import { toFaDigits } from "@/lib/persian";
+import { clearActs } from "@/lib/visuals/acts";
+import { parseShow } from "@/lib/visuals/change";
 import type { VisualKind } from "@/lib/visuals/types";
 import { visualTheme } from "./theme";
 import { describeVisual, VisualLayer, visualTitle } from "./VisualLayer";
@@ -17,7 +19,8 @@ import { describeVisual, VisualLayer, visualTitle } from "./VisualLayer";
 export function VisualCard({ lang, raw, streaming }: { lang: VisualKind; raw: string; streaming: boolean }) {
   const id = useId();
   const pathname = usePathname();
-  const spec = useMemo(() => (streaming ? null : parseVisual(lang, raw)), [lang, raw, streaming]);
+  const show = useMemo(() => (streaming ? null : parseShow(lang, raw)), [lang, raw, streaming]);
+  const spec = show?.spec ?? null;
   const openId = useOverlays((s) => s.visual);
   const otherOpen = useOverlays((s) => s.board !== null || s.quiz !== null || (s.visual !== null && s.visual !== id));
   const expanded = openId === id && pathname === "/";
@@ -40,8 +43,14 @@ export function VisualCard({ lang, raw, streaming }: { lang: VisualKind; raw: st
     return () => clearTimeout(t);
   }, [liveAtMount, spec, otherOpen, pathname, open]);
 
-  // Leaving the chat closes it.
-  useEffect(() => close, [close]);
+  // Leaving the chat closes it, and what was done on it does not follow into another chat.
+  useEffect(
+    () => () => {
+      close();
+      clearActs();
+    },
+    [close],
+  );
 
   if (!spec) {
     return (
@@ -77,13 +86,14 @@ export function VisualCard({ lang, raw, streaming }: { lang: VisualKind; raw: st
           <span className="block truncate text-[15px] font-bold">{title}</span>
           <span className="visual-subject">
             {theme.label} · {theme.kind}
+            {show && show.steps.length > 0 && ` · ${toFaDigits(String(show.steps.length))} قدم`}
           </span>
         </span>
         <span className="visual-card-open" aria-hidden>
           <Maximize2 />
         </span>
       </motion.button>
-      <VisualLayer spec={spec} open={expanded} onClose={close} />
+      <VisualLayer spec={spec} steps={show?.steps} open={expanded} onClose={close} />
     </>
   );
 }

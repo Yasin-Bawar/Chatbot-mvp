@@ -6,7 +6,8 @@ import * as THREE from "three";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { ORGANS, organsOf, SYSTEMS, type BodySystem } from "@/lib/visuals/anatomy";
-import type { AnatomySpec } from "@/lib/visuals/types";
+import { noteAct } from "@/lib/visuals/acts";
+import type { AnatomySpec, Cue } from "@/lib/visuals/types";
 import { toFaDigits } from "@/lib/persian";
 import { createStage, easeInOut, NoWebGLError, type Label, type Stage } from "./stage";
 import { BODY_ICONS } from "./body-icons";
@@ -98,18 +99,39 @@ function lookOf(key: string, system: BodySystem | null, highlight: string[]): Lo
 
 type Mesh = THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
 
-export default function Anatomy({ spec }: { spec: AnatomySpec }) {
+/** `quiet`: in a lesson the teacher explains, so the card of an organ opens only when the student taps it. */
+export default function Anatomy({ spec, quiet = false }: { spec: AnatomySpec & { cue?: Cue }; quiet?: boolean }) {
   const mountRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const applyRef = useRef<(system: BodySystem | null, fly: boolean) => void>(() => {});
   const aliveRef = useRef(false);
+  /** The organs the teacher points out now. */
+  const highlightRef = useRef(spec.highlight);
+  const systemRef = useRef(spec.system);
   const selectedRef = useRef<string | null>(spec.highlight[0] ?? null);
   const [system, setSystem] = useState<BodySystem | null>(spec.system);
-  const [selected, setSelected] = useState<string | null>(spec.highlight[0] ?? null);
-  const [spinning, setSpinning] = useState(false);
-  const [alive, setAlive] = useState(false);
+  const [selected, setSelected] = useState<string | null>(quiet ? null : (spec.highlight[0] ?? null));
+  const [spinning, setSpinning] = useState(spec.cue?.spin ?? false);
+  const [alive, setAlive] = useState(spec.cue?.alive ?? false);
   const [status, setStatus] = useState<"loading" | "ready" | "nowebgl" | "error">("loading");
   const [progress, setProgress] = useState(0);
+
+  // The teacher changed the view: follow it.
+  const [shown, setShown] = useState(spec);
+  if (shown !== spec) {
+    setShown(spec);
+    setSystem(spec.system);
+    setSelected(quiet ? null : (spec.highlight[0] ?? null));
+    if (spec.cue?.spin !== undefined) setSpinning(spec.cue.spin);
+    if (spec.cue?.alive !== undefined) setAlive(spec.cue.alive);
+  }
+  useEffect(() => {
+    if (highlightRef.current === spec.highlight && systemRef.current === spec.system) return;
+    highlightRef.current = spec.highlight;
+    systemRef.current = spec.system;
+    selectedRef.current = spec.highlight[0] ?? null;
+    applyRef.current(spec.system, true);
+  }, [spec]);
 
   useEffect(() => {
     const mount = mountRef.current;
@@ -122,7 +144,7 @@ export default function Anatomy({ spec }: { spec: AnatomySpec }) {
       return;
     }
     stageRef.current = stage;
-    const { scene, camera, controls, renderer } = stage;
+    const { scene, camera, controls } = stage;
     let disposed = false;
 
     controls.enablePan = true;
@@ -173,7 +195,7 @@ export default function Anatomy({ spec }: { spec: AnatomySpec }) {
     };
 
     const apply = (sys: BodySystem | null, fly: boolean) => {
-      const highlight = spec.highlight;
+      const highlight = highlightRef.current;
       for (const [k, mesh] of meshes) {
         const look = lookOf(k, sys, highlight);
         mesh.visible = look.visible && look.opacity > 0;
@@ -237,28 +259,15 @@ export default function Anatomy({ spec }: { spec: AnatomySpec }) {
       // The organs pointed out, and the one tapped, glow softly.
       const glow = 0.12 + 0.1 * Math.sin(time * 3);
       for (const [k, mesh] of meshes) {
-        mesh.material.emissiveIntensity = k === selectedRef.current ? 0.32 : spec.highlight.includes(k) ? glow : 0;
+        mesh.material.emissiveIntensity = k === selectedRef.current ? 0.32 : highlightRef.current.includes(k) ? glow : 0;
       }
       if (tapLabel && time > tapUntil) tapLabel.visible = false;
     });
 
     // Tap (not drag) on a part to see its name and what it does.
-    const raycaster = new THREE.Raycaster();
-    let down: { x: number; y: number } | null = null;
-    const onDown = (e: PointerEvent) => {
-      down = { x: e.clientX, y: e.clientY };
-    };
-    const onUp = (e: PointerEvent) => {
-      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 6) return;
-      down = null;
-      const rect = renderer.domElement.getBoundingClientRect();
-      const pointer = new THREE.Vector2(
-        ((e.clientX - rect.left) / rect.width) * 2 - 1,
-        -((e.clientY - rect.top) / rect.height) * 2 + 1,
-      );
-      raycaster.setFromCamera(pointer, camera);
+    stage.onTap((ray) => {
       const targets = [...meshes.values()].filter((m) => m.name !== CLOTHES && m.visible && m.material.opacity >= 0.3);
-      const hit = raycaster.intersectObjects(targets, false)[0];
+      const hit = ray.intersectObjects(targets, false)[0];
       if (!hit) return;
       const name = ORGANS[hit.object.name].name;
       if (!tapLabel) tapLabel = stage.addLabel(name, hit.point, { className: "visual-label-tap", priority: 5 });
@@ -269,9 +278,8 @@ export default function Anatomy({ spec }: { spec: AnatomySpec }) {
       tapUntil = time + 2.5;
       selectedRef.current = hit.object.name;
       setSelected(hit.object.name);
-    };
-    renderer.domElement.addEventListener("pointerdown", onDown);
-    renderer.domElement.addEventListener("pointerup", onUp);
+      noteAct("organ", `tapped the ${hit.object.name.replaceAll("_", " ")} (${name})`);
+    });
 
     loadModel((f) => !disposed && setProgress(f))
       .then((parts) => {
@@ -301,7 +309,7 @@ export default function Anatomy({ spec }: { spec: AnatomySpec }) {
             scene.add(mesh);
           }
         }
-        apply(spec.system, true);
+        apply(systemRef.current, true);
         // Start from the end of the flight, not mid-air.
         if (flight) {
           camera.position.copy(flight.to);
@@ -316,14 +324,12 @@ export default function Anatomy({ spec }: { spec: AnatomySpec }) {
 
     return () => {
       disposed = true;
-      renderer.domElement.removeEventListener("pointerdown", onDown);
-      renderer.domElement.removeEventListener("pointerup", onUp);
       // The shared geometry stays cached for the next body visual.
       for (const mesh of meshes.values()) mesh.geometry = new THREE.BufferGeometry();
       stage.dispose();
       stageRef.current = null;
     };
-  }, [spec]);
+  }, []);
 
   useEffect(() => {
     if (stageRef.current) stageRef.current.controls.autoRotate = spinning;
@@ -334,6 +340,7 @@ export default function Anatomy({ spec }: { spec: AnatomySpec }) {
 
   const choose = (next: BodySystem | null) => {
     setSystem(next);
+    noteAct("system", `opened «${next ? SYSTEMS.find((s) => s.key === next)!.name : "the whole body"}»`);
     applyRef.current(next, true);
     // Close the card of an organ this view hides.
     if (selectedRef.current && lookOf(selectedRef.current, next, spec.highlight).opacity < 0.3) {

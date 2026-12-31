@@ -29,6 +29,8 @@ export interface Stage {
   renderer: THREE.WebGLRenderer;
   controls: OrbitControls;
   onFrame: (fn: (dt: number, time: number) => void) => void;
+  /** A tap or click (not a drag), as a ray into the scene. */
+  onTap: (fn: (ray: THREE.Raycaster) => void) => void;
   addLabel: (text: string, position: THREE.Vector3, opts?: { className?: string; surface?: boolean; priority?: number; lift?: number }) => Label;
   removeLabel: (label: Label) => void;
   setLabelsVisible: (visible: boolean) => void;
@@ -121,6 +123,19 @@ export function createStage(container: HTMLDivElement): Stage {
     }
   };
 
+  const tapFns: ((ray: THREE.Raycaster) => void)[] = [];
+  const raycaster = new THREE.Raycaster();
+  let down: { x: number; y: number; t: number } | null = null;
+  renderer.domElement.addEventListener("pointerdown", (e) => {
+    down = { x: e.clientX, y: e.clientY, t: performance.now() };
+  });
+  renderer.domElement.addEventListener("pointerup", (e) => {
+    if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || performance.now() - down.t > 500) return;
+    const rect = renderer.domElement.getBoundingClientRect();
+    raycaster.setFromCamera(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1), camera);
+    for (const fn of tapFns) fn(raycaster);
+  });
+
   let raf = 0;
   let last = performance.now();
   const loop = (now: number) => {
@@ -141,6 +156,7 @@ export function createStage(container: HTMLDivElement): Stage {
     renderer,
     controls,
     onFrame: (fn) => frameFns.push(fn),
+    onTap: (fn) => tapFns.push(fn),
     addLabel(text, position, opts = {}) {
       const el = document.createElement("div");
       el.className = `visual-label ${opts.className ?? ""}`;

@@ -30,7 +30,8 @@ import {
 import { useCallback, useMemo, useState } from "react";
 import type { BodySystem } from "@/lib/visuals/anatomy";
 import { GALLERY, GALLERY_SUBJECTS, type GalleryItem, type GallerySubject } from "@/lib/visuals/gallery";
-import { parseVisual } from "@/lib/visuals/parse";
+import { clearActs } from "@/lib/visuals/acts";
+import { parseShow } from "@/lib/visuals/change";
 import type { VisualSpec } from "@/lib/visuals/types";
 import { normalizeFa, toFaDigits } from "@/lib/persian";
 import { cn } from "@/lib/utils";
@@ -67,7 +68,7 @@ function iconOf(item: GalleryItem): React.ReactNode {
   return ICONS[item.id] ?? (item.subject === "history" ? <Landmark /> : <Box />);
 }
 
-type Entry = { item: GalleryItem; spec: VisualSpec };
+type Entry = { item: GalleryItem } & NonNullable<ReturnType<typeof parseShow>>;
 
 /**
  * The «نمایش‌ها» page: every 3D visual and experiment, grouped by subject.
@@ -82,8 +83,8 @@ export function VisualsScreen() {
   const entries = useMemo<Entry[]>(
     () =>
       GALLERY.flatMap((item) => {
-        const spec = parseVisual(item.kind, JSON.stringify(item.data));
-        return spec ? [{ item, spec }] : [];
+        const show = parseShow(item.kind, JSON.stringify(item.data));
+        return show ? [{ item, ...show }] : [];
       }),
     [],
   );
@@ -95,7 +96,10 @@ export function VisualsScreen() {
       (!q || normalizeFa(`${item.title} ${item.hint}`).toLowerCase().includes(q)),
   );
 
-  const close = useCallback(() => setVisible(false), []);
+  const close = useCallback(() => {
+    setVisible(false);
+    clearActs(); // no teacher is watching here
+  }, []);
   const launch = (e: Entry) => {
     setOpen(e);
     setVisible(true);
@@ -195,7 +199,7 @@ export function VisualsScreen() {
           );
         })}
       </div>
-      <VisualLayer spec={open?.spec ?? null} open={visible} onClose={close} />
+      <VisualLayer spec={open?.spec ?? null} steps={open?.steps} open={visible} onClose={close} />
     </div>
   );
 }

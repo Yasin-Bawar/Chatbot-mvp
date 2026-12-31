@@ -7,6 +7,20 @@ import type { BodySystem } from "./anatomy";
 
 export type LatLon = { lat: number; lon: number };
 
+/** Orders the teacher gives a visual once, at the moment it is shown or changed. */
+export interface Cue {
+  /** Run or stop the years of a map or an experiment. */
+  play?: boolean;
+  /** Start the experiment again. */
+  restart?: boolean;
+  /** Turn the model, or hold it still. */
+  spin?: boolean;
+  /** The body breathes and its heart beats. */
+  alive?: boolean;
+  /** The teacher asked a question: what the student does next on the visual is the answer. */
+  ask?: boolean;
+}
+
 export interface GlobeSpec {
   kind: "globe";
   title: string;
@@ -69,6 +83,8 @@ export interface MoleculeSpec {
   atoms: MoleculeAtom[];
   /** [atomIndexA, atomIndexB, bondOrder?] — indices are 0-based. */
   bonds: [number, number, number][];
+  /** Elements to point out, e.g. ["O"]; the others fade. */
+  point: string[];
 }
 
 export type SimType =
@@ -111,7 +127,7 @@ export interface AnatomySpec {
   highlight: string[];
 }
 
-export type VisualSpec = GlobeSpec | MoleculeSpec | SimSpec | AnatomySpec;
+export type VisualSpec = (GlobeSpec | MoleculeSpec | SimSpec | AnatomySpec) & { cue?: Cue };
 export type VisualKind = VisualSpec["kind"];
 
 export const VISUAL_LANGS: readonly VisualKind[] = ["globe", "molecule", "sim", "anatomy"];

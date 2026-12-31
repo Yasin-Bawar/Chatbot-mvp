@@ -6,7 +6,7 @@ import { TEACHERS, teacherById } from "@/lib/teachers";
 import { parseVisual } from "@/lib/visuals/parse";
 import type { VisualKind } from "@/lib/visuals/types";
 import { levelsOf, mouth, readingTime } from "@/lib/voice/mouth";
-import { boardRaw, soundsLikeEcho, speakable, TeacherStream } from "@/lib/voice/stream";
+import { boardRaw, rawItem, soundsLikeEcho, speakable, TeacherStream, type TeacherItem } from "@/lib/voice/stream";
 
 /** Feeds text in small random-ish pieces, like a network stream. */
 function run(text: string, size = 5) {
@@ -14,17 +14,21 @@ function run(text: string, size = 5) {
   const speech: string[] = [];
   const board: string[] = [];
   let clears = 0;
-  const take = (c: { speech: string[]; board: string[]; clear: boolean }) => {
-    if (c.clear) {
-      clears++;
-      board.length = 0;
+  const items: TeacherItem[] = [];
+  const take = (some: TeacherItem[]) => {
+    items.push(...some);
+    for (const c of some) {
+      if (c.do === "clear") {
+        clears++;
+        board.length = 0;
+      }
+      if (c.do === "say") speech.push(c.text);
+      if (c.do === "board") board.push(c.json);
     }
-    speech.push(...c.speech);
-    board.push(...c.board);
   };
   for (let i = 0; i < text.length; i += size) take(s.push(text.slice(i, i + size)));
   take(s.flush());
-  return { speech, board, clears };
+  return { speech, board, clears, items };
 }
 
 describe("voice teacher stream", () => {
@@ -40,16 +44,16 @@ describe("voice teacher stream", () => {
 
   it("speaks a finished sentence before the line is complete", () => {
     const s = new TeacherStream();
-    expect(s.push("سلام! امروز ").speech).toEqual(["سلام!"]);
-    expect(s.push("چه یاد بگیریم").speech).toEqual([]);
-    expect(s.flush().speech).toEqual(["امروز چه یاد بگیریم"]);
+    expect(s.push("سلام! امروز ")).toEqual([{ do: "say", text: "سلام!" }]);
+    expect(s.push("چه یاد بگیریم")).toEqual([]);
+    expect(s.flush()).toEqual([{ do: "say", text: "امروز چه یاد بگیریم" }]);
   });
 
   it("waits for a whole board line, even when it arrives in pieces", () => {
     const s = new TeacherStream();
-    expect(s.push("@bo")).toEqual({ speech: [], board: [], clear: false });
-    expect(s.push('ard {"math": "1+1=2"}').board).toEqual([]);
-    expect(s.push("\nبله.").board).toEqual(['{"math": "1+1=2"}']);
+    expect(s.push("@bo")).toEqual([]);
+    expect(s.push('ard {"math": "1+1=2"}')).toEqual([]);
+    expect(s.push("\nبله.")[0]).toEqual({ do: "board", json: '{"math": "1+1=2"}' });
   });
 
   it("never reads Markdown, LaTeX or emoji aloud", () => {
@@ -142,18 +146,18 @@ describe("board lines in the forms models really write", () => {
 describe("3D visuals in a lesson", () => {
   it("reads an @show line, never speaks it, and works when it arrives in pieces", () => {
     const text = `@show globe {"title": "افغانستان", "focus": {"lat": 34, "lon": 66}, "zoom": 3}\nکابل را پیدا کن.\n`;
-    const parser = new TeacherStream();
-    const speech: string[] = [];
-    let show: { kind: string; json: string } | undefined;
-    for (const piece of text.match(/[\s\S]{1,7}/g)!) {
-      const c = parser.push(piece);
-      speech.push(...c.speech);
-      show = c.show ?? show;
-    }
-    speech.push(...parser.flush().speech);
+    const { items, speech } = run(text, 7);
     expect(speech).toEqual(["کابل را پیدا کن."]);
-    expect(show?.kind).toBe("globe");
-    expect(parseVisual("globe", show!.json)).toMatchObject({ kind: "globe", title: "افغانستان", zoom: 3 });
+    const show = items[0];
+    if (show.do !== "show") throw new Error("no visual");
+    expect(show.kind).toBe("globe");
+    expect(parseVisual("globe", show.json)).toMatchObject({ kind: "globe", title: "افغانستان", zoom: 3 });
+  });
+
+  it("keeps the order of changes and sentences, also when JSON is spread over lines", () => {
+    const { items } = run('@show globe {"title": "x",\n "empires": ["durrani"],\n "year": 1747}\nآغاز کار.\n@change {"year": 1762}\nبزرگ شد.\n```\n@change {"year": 1793}\n```\n@change nothing\n@jump {"a": 1}\nپایان.');
+    expect(items.map((i) => i.do)).toEqual(["show", "say", "change", "say", "change", "say"]);
+    expect(items.map(rawItem)[2]).toBe('@change {"year": 1762}');
   });
 
   it("every example in the teachers' instructions is a visual the app can open", () => {

@@ -4,8 +4,9 @@ import { Pause, Play, Tags } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { buildMolecule, elementInfo, type Vec3 } from "@/lib/visuals/molecules";
-import type { MoleculeSpec } from "@/lib/visuals/types";
-import { createStage, NoWebGLError, type Stage } from "./stage";
+import { noteAct } from "@/lib/visuals/acts";
+import type { Cue, MoleculeSpec } from "@/lib/visuals/types";
+import { createStage, NoWebGLError, type Label, type Stage } from "./stage";
 import { VisualError } from "./VisualError";
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -46,17 +47,30 @@ function sideways(a: Vec3, b: Vec3, neighbor: Vec3 | null): THREE.Vector3 {
   return ref.sub(axis.clone().multiplyScalar(ref.dot(axis))).normalize();
 }
 
-export default function Molecule({ spec }: { spec: MoleculeSpec }) {
+export default function Molecule({ spec }: { spec: MoleculeSpec & { cue?: Cue } }) {
   const mountRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<Stage | null>(null);
   const [labels, setLabels] = useState(true);
-  const [spinning, setSpinning] = useState(true);
+  const [spinning, setSpinning] = useState(spec.cue?.spin ?? true);
   const [status, setStatus] = useState<"ready" | "nowebgl" | "error">("ready");
-  const molecule = useMemo(() => buildMolecule(spec), [spec]);
+  // Pointing at an atom must not build the molecule again.
+  const same = JSON.stringify([spec.preset, spec.title, spec.formula, spec.atoms, spec.bonds]);
+  const molecule = useMemo(() => {
+    const [preset, title, formula, atoms, bonds] = JSON.parse(same);
+    return buildMolecule({ preset: preset ?? undefined, title, formula: formula ?? undefined, atoms, bonds });
+  }, [same]);
+  const balls = useRef<{ el: string; mesh: THREE.Mesh<THREE.SphereGeometry, THREE.MeshStandardMaterial> }[]>([]);
+  const pointed = useRef(spec.point);
+
+  const [shown, setShown] = useState(spec);
+  if (shown !== spec) {
+    setShown(spec);
+    if (spec.cue?.spin !== undefined) setSpinning(spec.cue.spin);
+  }
 
   useEffect(() => {
     const mount = mountRef.current;
-    if (!mount || !molecule) return;
+    if (!mount) return;
     let stage: Stage;
     try {
       stage = createStage(mount);
@@ -75,21 +89,54 @@ export default function Molecule({ spec }: { spec: MoleculeSpec }) {
     const fill = new THREE.DirectionalLight(0xffffff, 0.5);
     fill.position.set(4, -2, 2);
     camera.add(fill);
+    controls.autoRotate = true;
+    controls.autoRotateSpeed = 1.6;
 
+    let time = 0;
+    stage.onFrame((dt) => {
+      time += dt;
+      // The atoms the teacher talks about breathe; the others step back.
+      const pulse = 1 + 0.07 * (1 + Math.sin(time * 4));
+      const some = pointed.current.length > 0;
+      for (const { el, mesh } of balls.current) {
+        const on = pointed.current.includes(el);
+        mesh.scale.setScalar(on ? pulse : 1);
+        mesh.material.opacity += ((some && !on ? 0.35 : 1) - mesh.material.opacity) * Math.min(1, dt * 6);
+      }
+    });
+    stage.onTap((ray) => {
+      const hit = ray.intersectObjects(balls.current.map((b) => b.mesh), false)[0];
+      const ball = balls.current.find((b) => b.mesh === hit?.object);
+      if (ball) noteAct("atom", `tapped an atom of ${ball.el}`);
+    });
+    return () => {
+      stage.dispose();
+      stageRef.current = null;
+    };
+  }, []);
+
+  // The molecule itself; a new one takes the place of the old one on the same stage.
+  useEffect(() => {
+    const stage = stageRef.current;
+    const mount = mountRef.current;
+    if (!stage || !mount || !molecule) return;
+    const { scene, camera, controls } = stage;
     const group = new THREE.Group();
     scene.add(group);
+    const names: Label[] = [];
     const crystal = molecule.crystal;
     const ballScale = crystal ? 1.35 : 1;
     const positions = molecule.atoms.map((a) => new THREE.Vector3(...a.pos));
 
-    molecule.atoms.forEach((atom, i) => {
+    balls.current = molecule.atoms.map((atom, i) => {
       const info = elementInfo(atom.el);
-      const sphere = new THREE.Mesh(
+      const mesh = new THREE.Mesh(
         new THREE.SphereGeometry(info.ball * ballScale, 40, 28),
-        new THREE.MeshStandardMaterial({ color: info.color, roughness: 0.32, metalness: 0.06 }),
+        new THREE.MeshStandardMaterial({ color: info.color, roughness: 0.32, metalness: 0.06, transparent: true }),
       );
-      sphere.position.copy(positions[i]);
-      group.add(sphere);
+      mesh.position.copy(positions[i]);
+      group.add(mesh);
+      return { el: atom.el, mesh };
     });
 
     const neighbors = molecule.atoms.map(() => [] as number[]);
@@ -119,11 +166,7 @@ export default function Molecule({ spec }: { spec: MoleculeSpec }) {
       }
     }
 
-    if (!crystal) {
-      molecule.atoms.forEach((atom, i) => {
-        stage.addLabel(atom.el, positions[i], { className: "visual-label-atom" });
-      });
-    }
+    if (!crystal) molecule.atoms.forEach((atom, i) => names.push(stage.addLabel(atom.el, positions[i], { className: "visual-label-atom" })));
 
     // Fit the camera to the molecule.
     const radius = Math.max(1, ...positions.map((p) => p.length())) + 0.6;
@@ -133,15 +176,23 @@ export default function Molecule({ spec }: { spec: MoleculeSpec }) {
     camera.lookAt(0, 0, 0);
     controls.minDistance = radius * 1.2;
     controls.maxDistance = distance * 2.5;
-    controls.autoRotate = true;
-    controls.autoRotateSpeed = 1.6;
 
     return () => {
-      stage.dispose();
-      stageRef.current = null;
+      for (const n of names) stage.removeLabel(n);
+      balls.current = [];
+      scene.remove(group);
+      group.traverse((obj) => {
+        const mesh = obj as THREE.Mesh;
+        mesh.geometry?.dispose();
+        (mesh.material as THREE.Material | undefined)?.dispose();
+      });
     };
   }, [molecule]);
 
+  useEffect(() => {
+    // An element this molecule does not have would only fade everything.
+    pointed.current = spec.point.filter((el) => molecule?.atoms.some((a) => a.el === el));
+  }, [spec, molecule]);
   useEffect(() => {
     stageRef.current?.setLabelsVisible(labels);
   }, [labels]);

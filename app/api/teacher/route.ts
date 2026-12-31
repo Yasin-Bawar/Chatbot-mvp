@@ -17,7 +17,7 @@ export const maxDuration = 60;
 const BodySchema = z.object({
   teacher: z.string().max(20),
   messages: z
-    .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(4000) }))
+    .array(z.object({ role: z.enum(["user", "assistant"]), text: z.string().max(12_000) }))
     .min(1)
     .max(60),
 });
@@ -47,8 +47,25 @@ const MOCK_SHOW: Record<string, string> = {
 
 const MOCK_HISTORY = [
   `@show globe {"title": "امپراتوری درانی", "empires": ["durrani"], "year": 1762}\nسلام! این نقشه، امپراتوری درانی در زمان احمد شاه بابا است.\nپایتخت آن کندهار بود. می‌خواهی ببینی بعد از او چه شد؟`,
-  `@show globe {"title": "امپراتوری درانی", "empires": ["durrani"], "year": 1792}\nدر زمان تیمور شاه، پایتخت به کابل آمد.\nسال را خودت هم می‌توانی تغییر بدهی.`,
+  `@change {"year": 1747}
+در سال ۱۷۴۷ احمد شاه در کندهار پادشاه شد.
+@change {"year": 1761, "add": {"markers": [{"lat": 29.39, "lon": 76.97, "label": "پانی‌پت"}]}}
+در سال ۱۷۶۱ در جنگ پانی‌پت پیروز شد.
+@change {"add": {"arrows": [{"points": [[31.61, 65.71], [34.53, 69.17]], "label": "پایتخت نو"}]}}
+پسرش تیمور شاه پایتخت را به کابل آورد.
+@change {"year": 1793, "remove": ["پانی‌پت"]}
+این هم سرحدها در سال مرگ تیمور شاه است.`,
+  `@change {"focus": {"lat": 34, "lon": 66}, "zoom": 4, "view": "map", "provinces": true, "ask": true}
+حالا ولایت هرات را روی نقشه نشان بده.`,
+  `آفرین، درست است! هرات در غرب افغانستان است.`,
 ];
+
+/** Demo changes for the other visuals, after their first turn. */
+const MOCK_CHANGE: Record<string, string> = {
+  sim: `@change {"params": {"angle": 70}}\nببین، با زاویه هفتاد درجه توپ بالاتر می‌رود.\n@change {"params": {"angle": 30}, "restart": true}\nو با سی درجه پایین‌تر می‌رود.\n@change {"play": false, "ask": true}\nزاویه‌ای را پیدا کن که توپ از همه دورتر برود.`,
+  molecule: `@change {"point": ["O"]}\nاین اتوم سرخ، آکسیجن است.\n@change {"preset": "methane", "title": "مالیکول میتان", "point": ["C"]}\nو این مالیکول میتان است، با کاربن در وسط.`,
+  anatomy: `@change {"alive": true}\nببین، قلب چگونه می‌تپد.\n@change {"system": "respiratory", "highlight": ["lungs"]}\nخون برای گرفتن آکسیجن به شش‌ها می‌رود.`,
+};
 
 function mockTurns(teacher: Teacher): string[] {
   if (teacher.id === "history") return MOCK_HISTORY;
@@ -57,6 +74,7 @@ function mockTurns(teacher: Teacher): string[] {
   return [
     `سلام! خوش آمدی به درس ${teacher.subject}.\nامروز درباره «${teacher.topics[0]}» یاد بگیریم؟`,
     ...(show ? [show] : []),
+    ...(MOCK_CHANGE[teacher.visuals[0]] ? [MOCK_CHANGE[teacher.visuals[0]]] : []),
     `@clear\n@board {"title": "${teacher.topics[0]}"}\n@board {"text": "این یک درس نمایشی است."}\nخوب، عنوان درس را روی تخته نوشتم. سوالی داری؟`,
   ];
 }

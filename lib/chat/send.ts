@@ -1,5 +1,6 @@
 "use client";
 
+import { takeActs } from "@/lib/visuals/acts";
 import { nanoid } from "nanoid";
 import { refreshUsage } from "@/lib/hooks/useMe";
 import { createNdjsonParser, type ChatAttachment } from "@/lib/stream-protocol";
@@ -31,6 +32,7 @@ export async function sendUserMessage(
     text,
     attachments: attachments.length ? attachments : undefined,
     createdAt: Date.now(),
+    context: takeActs() || undefined,
     ...extra,
   };
   let id = chatId;

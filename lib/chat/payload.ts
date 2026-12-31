@@ -29,7 +29,7 @@ export function buildChatPayload(history: ChatMessage[], settings: Settings): Ch
       }
     }
     const note = dropped.length ? `\n\n[فایل قبلی ضمیمه شده بود: ${dropped.join("، ")}]` : "";
-    out.push({ role: "user", text: m.text + note, attachments: kept.length ? kept : undefined });
+    out.push({ role: "user", text: (m.context ? `${m.context}\n` : "") + m.text + note, attachments: kept.length ? kept : undefined });
   }
   out.reverse();
 

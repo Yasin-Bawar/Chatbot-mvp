@@ -3,12 +3,13 @@
 import { Crosshair, Flag, Map as MapIcon, Pause, Play, Satellite, Search, Tags, X } from "lucide-react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { EMPIRE_BY_ID, frameFor, nameFor, shamsiLabel, timelineOf, yearLabel } from "@/lib/visuals/history";
-import type { GlobeSpec } from "@/lib/visuals/types";
+import { noteAct } from "@/lib/visuals/acts";
+import type { Cue, GlobeSpec } from "@/lib/visuals/types";
 import { faName, flagStyle, searchCountries, type CountryInfo } from "./flags";
 import { AREA_COLORS, createGlobe, type GlobeEngine } from "./globe-engine";
 import { loadEmpire, type EmpireMaps } from "./map-data";
 import type { View } from "./map-paint";
-import { NoWebGLError } from "./stage";
+import { easeInOut, NoWebGLError } from "./stage";
 import { VisualError } from "./VisualError";
 
 /**
@@ -20,18 +21,21 @@ import { VisualError } from "./VisualError";
  * and arrows of the teacher, and Afghanistan's provinces. "Countries" mode names
  * every country with its flag. The drawing itself is in globe-engine.ts.
  */
-export default function Globe({ spec }: { spec: GlobeSpec }) {
+export default function Globe({ spec }: { spec: GlobeSpec & { cue?: Cue } }) {
   const mountRef = useRef<HTMLDivElement>(null);
   const engine = useRef<GlobeEngine | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "nowebgl" | "error">("loading");
-  const [labels, setLabels] = useState(true);
+  // Names would give the answer away while the teacher asks the student to find a place.
+  const [labels, setLabels] = useState(!spec.cue?.ask);
   const [view, setView] = useState<View>(spec.view);
   // "Countries" mode: every country with its flag; tap or search to pick one.
   const [countriesOn, setCountriesOn] = useState(spec.countries);
   const [picked, setPicked] = useState<CountryInfo | null>(null);
   const [query, setQuery] = useState("");
   const [year, setYear] = useState(spec.year);
-  const [playing, setPlaying] = useState(false);
+  const [playing, setPlaying] = useState(spec.cue?.play ?? false);
+  /** The teacher chose another year: the map goes there through the years between. */
+  const [goal, setGoal] = useState<number | null>(null);
   const [maps, setMaps] = useState<Record<string, EmpireMaps>>({});
   const results = useMemo(() => searchCountries(query), [query]);
   const timeline = useMemo(() => timelineOf(spec), [spec]);
@@ -42,8 +46,14 @@ export default function Globe({ spec }: { spec: GlobeSpec }) {
     setShown(spec);
     if (shown.view !== spec.view) setView(spec.view);
     if (shown.countries !== spec.countries) setCountriesOn(spec.countries);
-    setYear(spec.year);
-    setPlaying(false);
+    const same = JSON.stringify(shown.empires) === JSON.stringify(spec.empires);
+    if (same && year !== null && spec.year !== null && timeline && !spec.cue?.play) setGoal(spec.year);
+    else {
+      setGoal(null);
+      setYear(spec.year);
+    }
+    setPlaying(spec.cue?.play ?? false);
+    if (spec.cue?.ask || shown.cue?.ask) setLabels(!spec.cue?.ask);
   }
 
   const build = useEffectEvent((mount: HTMLDivElement) =>
@@ -53,7 +63,10 @@ export default function Globe({ spec }: { spec: GlobeSpec }) {
         onReady: () => setStatus("ready"),
         onError: () => setStatus("error"),
         onPick: setPicked,
-        onTap: () => {},
+        onTap: (what) => {
+          setLabels(true);
+          noteAct("place", `tapped ${what}`);
+        },
       },
       spec,
     ),
@@ -106,6 +119,28 @@ export default function Globe({ spec }: { spec: GlobeSpec }) {
     // `year` is only the starting point; it changes while playing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playing, timeline]);
+
+  useEffect(() => {
+    if (goal === null || playing) return;
+    const from = year ?? goal;
+    const began = performance.now();
+    const timer = setInterval(() => {
+      const t = Math.min(1, (performance.now() - began) / 1400);
+      setYear(Math.round(from + (goal - from) * easeInOut(t)));
+      if (t >= 1) setGoal(null);
+    }, 60);
+    return () => clearInterval(timer);
+    // `year` is only the starting point; it changes on the way.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [goal, playing]);
+
+  /** The student moved the map to a year. */
+  const pickYear = (next: number) => {
+    setPlaying(false);
+    setGoal(null);
+    setYear(next);
+    noteAct("year", `moved the map to the year ${next < 0 ? `${-next} BC` : next}`);
+  };
 
   const toggleCountries = () => {
     const next = !countriesOn;
@@ -202,10 +237,7 @@ export default function Globe({ spec }: { spec: GlobeSpec }) {
             min={timeline[0]}
             max={timeline[1]}
             value={Math.min(timeline[1], Math.max(timeline[0], year))}
-            onChange={(e) => {
-              setPlaying(false);
-              setYear(Number(e.target.value));
-            }}
+            onChange={(e) => pickYear(Number(e.target.value))}
             aria-label="سال"
             aria-valuetext={yearLabel(year)}
           />

@@ -1,19 +1,17 @@
 /**
- * Splits a voice teacher's streamed text into what to SAY (whole sentences, as
- * soon as each one is complete, so the voice can start early) and what to WRITE
- * on the board (`@board {json}` lines, `@clear`) or SHOW (`@show globe {json}`). Pure; tested in tests/voice.test.ts.
+ * Splits a voice teacher's streamed text into what to do, in order: SAY a whole
+ * sentence (as soon as it is complete, so the voice can start early), WRITE on the
+ * board (`@board {json}`, `@clear`), SHOW a visual (`@show globe {json}`) or CHANGE
+ * the one on the stage (`@change {json}`). Because the order is kept, the map moves
+ * at the moment the teacher talks about it. Pure; tested in tests/voice.test.ts.
  */
 
-export interface TeacherChunk {
-  /** Complete sentences to speak, in order. */
-  speech: string[];
-  /** Board lines (the JSON after `@board `), in order. */
-  board: string[];
-  /** The board should be wiped before `board` is added. */
-  clear: boolean;
-  /** A 3D visual to put on the stage (`@show globe {json}`). */
-  show?: { kind: string; json: string };
-}
+export type TeacherItem =
+  | { do: "say"; text: string }
+  | { do: "board"; json: string }
+  | { do: "clear" }
+  | { do: "show"; kind: string; json: string }
+  | { do: "change"; json: string };
 
 // A sentence ends at . ! ? ؟ … or ۔ followed by a space (or at the end of a line).
 const SENTENCE = /^([\s\S]*?[.!?؟…۔])(\s+)/;
@@ -31,25 +29,43 @@ export function speakable(text: string): string {
 /** Board JSON keys (the same as the chat's ```board block). */
 const BOARD_KEYS = /^\{\s*"(title|step|math|text|answer|graph|draw)"\s*:/;
 
+/** Are all { } of a JSON text closed? (Brackets inside strings do not count.) */
+function closed(json: string): boolean {
+  let depth = 0;
+  let inString = false;
+  for (let i = 0; i < json.length; i++) {
+    const c = json[i];
+    if (inString) {
+      if (c === "\\") i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === "{") depth++;
+    else if (c === "}") depth--;
+  }
+  return depth <= 0;
+}
+
 export class TeacherStream {
   private pending = "";
   private inFence = false;
   private expectJson = false;
-  private boardLines = 0;
-  private latex: string[] = [];
+  /** A command whose JSON goes on over the next lines. */
+  private held = "";
+  private shown = 0;
+  private rescued = 0;
 
-  push(chunk: string): TeacherChunk {
-    const out: TeacherChunk = { speech: [], board: [], clear: false };
+  push(chunk: string): TeacherItem[] {
+    const out: TeacherItem[] = [];
     this.pending += chunk;
     let nl: number;
     while ((nl = this.pending.indexOf("\n")) >= 0) {
       const line = this.pending.slice(0, nl);
       this.pending = this.pending.slice(nl + 1);
-      this.line(line, out, true);
+      this.line(line, out);
     }
     // An unfinished line: speak its finished sentences now, unless it may be a board line.
     const head = this.pending.trimStart();
-    if (head && !this.inFence && !this.expectJson && !/^[@{`]/.test(head)) {
+    if (head && !this.inFence && !this.expectJson && !this.held && !/^[@{`]/.test(head)) {
       let m: RegExpMatchArray | null;
       while ((m = this.pending.match(SENTENCE))) {
         this.say(m[1], out);
@@ -60,79 +76,103 @@ export class TeacherStream {
   }
 
   /** The stream ended: whatever is left. */
-  flush(): TeacherChunk {
-    const out: TeacherChunk = { speech: [], board: [], clear: false };
+  flush(): TeacherItem[] {
+    const out: TeacherItem[] = [];
     const rest = this.pending;
     this.pending = "";
-    if (rest.trim()) this.line(rest, out, true);
-    // The teacher only said its math out loud: put that math on the board anyway.
-    if (this.boardLines === 0) {
-      for (const tex of this.latex.slice(0, 4)) out.board.push(JSON.stringify({ math: tex }));
-    }
-    this.latex = [];
-    this.boardLines = 0;
+    if (rest.trim()) this.line(rest, out);
+    if (this.held) this.command(this.held, out);
+    this.held = "";
     return out;
   }
 
-  private board(json: string, out: TeacherChunk) {
-    out.board.push(json);
-    this.boardLines++;
-  }
-
-  private line(raw: string, out: TeacherChunk, complete: boolean) {
+  private line(raw: string, out: TeacherItem[]) {
     // Models sometimes add list marks, quotes or backticks around commands.
     const line = raw.trim().replace(/^[>*\-•]+\s*/, "");
     if (!line) return;
+    if (this.held) {
+      this.held += ` ${line}`;
+      if (closed(this.held) || this.held.length > 6000) {
+        this.command(this.held, out);
+        this.held = "";
+      }
+      return;
+    }
     if (line.startsWith("```")) {
       this.inFence = !this.inFence;
       return;
     }
     const json = line.replace(/^`+|`+$/g, "").trim();
+    if (json.startsWith("@")) {
+      this.expectJson = false;
+      if (closed(json)) this.command(json, out);
+      else this.held = json;
+      return;
+    }
     if (this.inFence || this.expectJson) {
       this.expectJson = false;
-      if (json.startsWith("{")) this.board(json, out);
-      return;
-    }
-    const show = json.match(/^@\s*show\s*:?\s*([a-z]+)\s*(\{.*\})\s*$/i);
-    if (show) {
-      out.show = { kind: show[1].toLowerCase(), json: show[2] };
-      this.boardLines++; // something is shown: no need to rescue spoken math
-      return;
-    }
-    const command = json.match(/^@\s*(board|clear)\b\s*:?\s*(.*)$/i);
-    if (command) {
-      if (command[1].toLowerCase() === "clear") {
-        out.clear = true;
-        out.board.length = 0;
-      } else if (command[2].startsWith("{")) {
-        this.board(command[2], out);
-      } else {
-        this.expectJson = true; // the JSON is on the next line
-      }
+      if (json.startsWith("{")) this.write(json, out);
       return;
     }
     if (BOARD_KEYS.test(json)) {
-      this.board(json, out);
+      this.write(json, out);
       return;
     }
-    if (line.startsWith("@")) return;
     let rest = line;
     let m: RegExpMatchArray | null;
     while ((m = rest.match(SENTENCE))) {
       this.say(m[1], out);
       rest = rest.slice(m[0].length);
     }
-    if (complete && rest.trim()) this.say(rest, out);
+    if (rest.trim()) this.say(rest, out);
   }
 
-  private say(text: string, out: TeacherChunk) {
-    for (const m of text.matchAll(/\$\$?([^$]+)\$\$?|\\\((.+?)\\\)/g)) {
-      const tex = (m[1] ?? m[2] ?? "").trim();
-      if (tex) this.latex.push(tex);
+  /** A line that starts with @; unknown ones are dropped (never read aloud). */
+  private command(line: string, out: TeacherItem[]) {
+    const m = line.match(/^@\s*(board|clear|show|change)\b\s*:?\s*([a-z]+)?\s*:?\s*(\{[\s\S]*)?$/i);
+    if (!m) return;
+    const [, name, kind, json] = m;
+    switch (name.toLowerCase()) {
+      case "clear":
+        out.push({ do: "clear" });
+        break;
+      case "board":
+        if (json) this.write(json, out);
+        else this.expectJson = true; // the JSON is on the next line
+        break;
+      case "show":
+        if (!kind || !json) return;
+        out.push({ do: "show", kind: kind.toLowerCase(), json });
+        this.shown++; // something is shown: no need to rescue spoken math
+        break;
+      case "change":
+        if (json) out.push({ do: "change", json });
+    }
+  }
+
+  private write(json: string, out: TeacherItem[]) {
+    out.push({ do: "board", json });
+    this.shown++;
+  }
+
+  private say(text: string, out: TeacherItem[]) {
+    // The teacher only said its math out loud: put that math on the board anyway.
+    if (!this.shown) {
+      for (const m of text.matchAll(/\$\$?([^$]+)\$\$?|\\\((.+?)\\\)/g)) {
+        const tex = (m[1] ?? m[2] ?? "").trim();
+        if (tex && this.rescued++ < 4) out.push({ do: "board", json: JSON.stringify({ math: tex }) });
+      }
     }
     const clean = speakable(text);
-    if (clean) out.speech.push(clean);
+    if (clean) out.push({ do: "say", text: clean });
   }
+}
+
+/** The same item as the teacher wrote it (what the AI is told it already did). */
+export function rawItem(item: TeacherItem): string {
+  if (item.do === "say") return item.text;
+  if (item.do === "clear") return "@clear";
+  return `@${item.do} ${item.do === "show" ? `${item.kind} ` : ""}${item.json}`;
 }
 
 /** Board JSON lines → the board format the chalkboard component reads. */

@@ -1,4 +1,5 @@
 import { BRAND } from "@/lib/brand";
+import { changeRules } from "@/lib/prompts/change-guide";
 import { MAP_GUIDE } from "@/lib/prompts/map-guide";
 import type { Teacher } from "@/lib/teachers";
 import type { VisualKind } from "@/lib/visuals/types";
@@ -24,9 +25,11 @@ function showRules(teacher: Teacher): string {
 # The 3D stage
 You can replace the board with an interactive 3D visual that the student can turn, zoom and try. Write ONE line that starts with \`@show \`, alone on its own line, before the sentence that talks about it:
 ${teacher.visuals.map((k) => `  ${SHOW[k]}`).join("\n")}
-- Use it when SEEING helps: a place, a shape, an organ, an experiment. At most one per turn, and not in the greeting.
+- Use it when SEEING helps: a place, a shape, an organ, an experiment. At most one @show per turn, and not in the greeting.
 - Then tell the student in one sentence what to look at or try, and ask what they notice.
-- The next @board line brings the board back.${teacher.visuals.includes("globe") ? `
+- The next @board line brings the board back, and @change brings the visual back. The student sees one at a time, so never write both before the same sentence.
+
+${changeRules(teacher.visuals)}${teacher.visuals.includes("globe") ? `
 
 ## Maps
 ${MAP_GUIDE}` : ""}`;

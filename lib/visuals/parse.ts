@@ -5,7 +5,7 @@ import { REACTIONS, elementZ, parseEquation } from "./chemistry";
 import { EMPIRE_BY_ID, resolveEmpire } from "./history";
 import { SIM_TITLES } from "./physics";
 import { resolveProvince } from "./provinces";
-import type { AnatomySpec, GlobeSpec, MoleculeSpec, SimSpec, SimType, VisualKind, VisualSpec } from "./types";
+import type { AnatomySpec, Cue, GlobeSpec, MoleculeSpec, SimSpec, SimType, VisualKind, VisualSpec } from "./types";
 
 /**
  * Parses the JSON inside a ```globe / ```molecule / ```anatomy / ```sim block into a safe,
@@ -186,10 +186,10 @@ function parseMolecule(o: Raw): MoleculeSpec | null {
     .slice(0, 80);
   const bonds = arr(o.bonds)
     .map((b) => {
-      const list = Array.isArray(b) ? b : isObj(b) ? [b.a ?? b.from, b.b ?? b.to, b.order] : [];
-      const i = num(list[0]);
-      const j = num(list[1]);
-      const order = num(list[2]) ?? 1;
+      const ends = Array.isArray(b) ? b : isObj(b) ? [b.a ?? b.from, b.b ?? b.to, b.order] : [];
+      const i = num(ends[0]);
+      const j = num(ends[1]);
+      const order = num(ends[2]) ?? 1;
       return i !== null && j !== null ? ([i, j, Math.min(3, Math.max(1, Math.round(order)))] as [number, number, number]) : null;
     })
     .filter((b): b is [number, number, number] => Boolean(b));
@@ -203,6 +203,7 @@ function parseMolecule(o: Raw): MoleculeSpec | null {
     formula: str(o.formula, 40),
     atoms,
     bonds,
+    point: list(o.point).map((p) => str(p, 20)).filter((p): p is string => Boolean(p)).map(normalizeElement).slice(0, 6),
   };
 }
 
@@ -318,9 +319,16 @@ function parseAnatomy(o: Raw): AnatomySpec {
 
 export function parseVisual(kind: VisualKind, source: string): VisualSpec | null {
   const o = parseLooseJson<unknown>(source);
-  if (!isObj(o)) return null;
-  if (kind === "globe") return parseGlobe(o);
-  if (kind === "molecule") return parseMolecule(o);
-  if (kind === "anatomy") return parseAnatomy(o);
-  return parseSim(o);
+  return isObj(o) ? parseRaw(kind, o) : null;
+}
+
+const CUES = ["play", "restart", "spin", "alive", "ask"] as const;
+
+/** The same for JSON that is already an object. */
+export function parseRaw(kind: VisualKind, o: Record<string, unknown>): VisualSpec | null {
+  const spec = kind === "globe" ? parseGlobe(o) : kind === "molecule" ? parseMolecule(o) : kind === "anatomy" ? parseAnatomy(o) : parseSim(o);
+  if (!spec) return null;
+  const cue: Cue = {};
+  for (const k of CUES) if (typeof o[k] === "boolean") cue[k] = o[k] as boolean;
+  return Object.keys(cue).length ? { ...spec, cue } : spec;
 }
