@@ -1,8 +1,10 @@
 import { connection } from "next/server";
+import { LIGHT_MODEL } from "@/lib/models"
+import { checkAI } from "@/lib/server/anthropic";
 import { checkVoice } from "@/lib/server/voice";
 
-/** Open /api/speech/check in the browser to see whether the voice keys work (and why not). */
+/** Open /api/speech/check in the browser to see whether the AI and voice keys work (and why not). */
 export async function GET() {
   await connection();
-  return Response.json(await checkVoice(), { headers: { "Cache-Control": "no-store" } });
+  return Response.json({ ...(await checkAI(LIGHT_MODEL)), ...(await checkVoice()) }, { headers: { "Cache-Control": "no-store" } });
 }

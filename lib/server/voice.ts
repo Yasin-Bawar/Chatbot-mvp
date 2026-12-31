@@ -117,6 +117,7 @@ async function elevenSTT(audio: Blob, filename: string, signal?: AbortSignal): P
     const form = new FormData();
     form.append("file", audio, filename);
     form.append("model_id", a.model);
+    form.append("tag_audio_events", "false");
     if (a.lang) form.append("language_code", a.lang);
     const res = await fetch(`${ELEVEN}/speech-to-text`, {
       method: "POST",
@@ -135,8 +136,15 @@ async function elevenSTT(audio: Blob, filename: string, signal?: AbortSignal): P
   throw new VoiceError(`صدای شما به متن تبدیل نشد. (${last})`, 502);
 }
 
+/** Drops notes like «[دیگر گوینده]» or "(music)" that describe the sound instead of what was said. */
+export const onlyWords = (text: string) => text.replace(/\[[^\]]*\]|\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+
 /** Recorded speech (webm/ogg/mp4) → text, in Persian. */
 export async function transcribe(audio: Blob, filename: string, signal?: AbortSignal): Promise<string> {
+  return onlyWords(await rawTranscript(audio, filename, signal));
+}
+
+async function rawTranscript(audio: Blob, filename: string, signal?: AbortSignal): Promise<string> {
   const { listen } = voiceConfig();
   if (!listen) throw new VoiceError("شنیدن صدا تنظیم نشده است.", 503);
   if (listen === "elevenlabs") return elevenSTT(audio, filename, signal);

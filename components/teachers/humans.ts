@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { animate, canvas, floorShadow, pointerStick, type Arm, type Character, type Face, type Pose } from "./rig";
+import { animate, canvas, floorShadow, pointerStick, restPose, type Arm, type Character, type Face, type Pose } from "./rig";
 
 /**
  * Five human teachers in five drawing styles, built from smooth surfaces in
@@ -678,20 +678,27 @@ export function createHuman(id: HumanId, color: string, chest: string): Characte
     add(hand, pill(0.032, 0.05), skin, 0, -0.005, 0);
     const palm = add(hand, ball(0.068), skin, 0, -0.075, 0);
     palm.scale.set(0.95, 1.12, 0.55);
-    for (let i = 0; i < 4; i++) {
-      const long = [0.062, 0.076, 0.07, 0.05][i];
-      const finger = add(hand, pill(0.0165, long), skin, s * (0.044 - i * 0.03) * -1, -0.15 - long * 0.3, 0.006);
-      finger.rotation.z = s * (0.13 - i * 0.085) * -1;
-      finger.rotation.x = 0.14;
-    }
-    const thumb = add(hand, pill(0.0195, 0.052), skin, -s * 0.072, -0.082, 0.022);
-    thumb.rotation.set(0.2, 0, -s * 0.72);
-    return { s, shoulder, elbow, hand, pose: { out: 0.12, fwd: 0, bend: 0.2, side: 0 } };
+    // The palm faces −z while the arm hangs, with the thumb towards the body.
+    const fingers = [0.062, 0.076, 0.07, 0.05].map((long, i) => {
+      const joint = new THREE.Group();
+      joint.position.set(-s * (0.044 - i * 0.03), -0.125, 0);
+      joint.rotation.z = -s * (0.1 - i * 0.065);
+      hand.add(joint);
+      const tip = new THREE.Group();
+      tip.position.y = -long * 0.62;
+      joint.add(tip);
+      add(joint, pill(0.0165, long * 0.62), skin, 0, -long * 0.31, 0);
+      add(tip, pill(0.0155, long * 0.5), skin, 0, -long * 0.25, 0);
+      return joint;
+    });
+    const thumb = add(hand, pill(0.0195, 0.052), skin, -s * 0.07, -0.08, -0.016);
+    thumb.rotation.set(0.35, 0, -s * 0.62);
+    return { s, shoulder, elbow, hand, fingers, pose: restPose(0.14) };
   };
   const right = arm(1);
   const left = arm(-1);
   const pointer = pointerStick(keep, style === "toy" ? 0.5 : 0.6);
-  pointer.position.y = -0.03;
+  pointer.position.set(-0.03, -0.03, -0.03);
   right.hand.add(pointer);
   const shadow = floorShadow(keep, 1.5, 0.85);
   root.add(shadow);
@@ -720,8 +727,8 @@ export function createHuman(id: HumanId, color: string, chest: string): Characte
   }
 
   const toy = style === "toy";
-  const listen: Pose = toy ? { out: 1.5, fwd: 0.25, bend: 0.1, side: 1.5 } : { out: 1.12, fwd: 0.3, bend: 0.1, side: 2.2 };
-  const think: Pose = toy ? { out: 0.35, fwd: 1.15, bend: 1.2, side: -0.5 } : { out: 0.16, fwd: 0.72, bend: 2.0, side: -0.42 };
+  const listen: Pose = toy ? { out: 1.5, fwd: 0.25, bend: 0.1, side: 1.5, twist: 2.9, curl: 0.35 } : { out: 1.12, fwd: 0.3, bend: 0.1, side: 2.2, twist: 2.9, curl: 0.35 };
+  const think: Pose = toy ? { out: 0.35, fwd: 1.15, bend: 1.2, side: -0.5, twist: 2.5, curl: 0.75 } : { out: 0.16, fwd: 0.72, bend: 2.0, side: -0.42, twist: 2.5, curl: 0.75 };
   const step = animate({ root, body, neck, shadow, right, left, pointer, rest: L.dress ? 0.17 : 0.14, reach: { listen, think } });
 
   return {

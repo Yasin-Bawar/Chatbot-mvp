@@ -78,7 +78,7 @@
 
 The «معلم‌ها» page (`/teachers`) has **گفتگو با چراغ** (every subject) and one teacher each for math, physics, chemistry, biology, geography and history, English and Dari (Pashto shows «به زودی»). It is a live private lesson in a small classroom:
 
-- **A 3D teacher** stands beside the board. The student picks one of six (`lib/cast.ts`): five invented people, each in its own style (`components/teachers/humans.ts`: soft cartoon, comic book, toy figure, folded paper, natural), or the lamp-robot (`character.ts`). All are built in code with nothing to download, and move the same way (`rig.ts`): the mouth follows the real loudness of the voice, and they listen with a hand to the ear, think, point at the board with a stick while something is written, and celebrate a good answer.
+- **A 3D teacher** stands beside the board. The student picks one of five invented people (`lib/cast.ts`), each in its own style (`components/teachers/humans.ts`: soft cartoon, comic book, toy figure, folded paper, natural). The older lamp-robot (`character.ts`) is hidden for now. All are built in code with nothing to download, and move the same way (`rig.ts`): the mouth follows the real loudness of the voice, and they listen with a hand to the ear, think, point at the board with a stick while something is written, and celebrate a good answer.
 - **3D visuals on the stage:** the teacher can replace the board with a globe, molecule, experiment or the 3D body (`@show globe {json}`), which the student can turn and try.
 - Three topics per teacher start a lesson with one tap.
 - With no Persian voice on the device, sentences appear one by one at reading speed.

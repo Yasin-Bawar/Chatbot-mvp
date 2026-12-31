@@ -94,21 +94,33 @@ export async function POST(req: Request) {
   const refused = await takeQuestion(await currentUser(req), "voice");
   if (refused) return refused;
 
+  const response = getAnthropic().beta.messages.stream(
+    {
+      model: LIGHT_MODEL,
+      max_tokens: 900,
+      system: [{ type: "text", text: voiceTeacherPrompt(teacher) }],
+      messages,
+      cache_control: { type: "ephemeral" },
+    },
+    { signal: req.signal },
+  );
+  // A problem before the first word (key, credit, too busy) is shown on the screen, not read aloud.
+  const events = response[Symbol.asyncIterator]();
+  let first: Awaited<ReturnType<typeof events.next>>;
+  try {
+    first = await events.next();
+  } catch (err) {
+    if (req.signal.aborted) return new Response(null, { status: 499 });
+    console.error("[teacher] failed", err);
+    return Response.json({ error: "ai_failed", message: friendlyError(err) }, { status: 502 });
+  }
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        const response = getAnthropic().beta.messages.stream(
-          {
-            model: LIGHT_MODEL,
-            max_tokens: 900,
-            system: [{ type: "text", text: voiceTeacherPrompt(teacher) }],
-            messages,
-            cache_control: { type: "ephemeral" },
-          },
-          { signal: req.signal },
-        );
-        for await (const event of response) {
+        for (let next = first; !next.done; next = await events.next()) {
+          const event = next.value;
           if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
             controller.enqueue(encoder.encode(event.delta.text));
           }

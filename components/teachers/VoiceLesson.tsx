@@ -1,8 +1,7 @@
 "use client";
 
 import { BRAND } from "@/lib/brand";
-import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Keyboard, LoaderCircle, Mic, MicOff, PhoneOff, Send, Undo2 } from "lucide-react";
+import { ArrowRight, Keyboard, LoaderCircle, MessagesSquare, Mic, MicOff, PhoneOff, Send, Undo2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -93,6 +92,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
   const [showKeyboard, setShowKeyboard] = useState(false);
+  /** The whole conversation, above the caption. */
+  const [showAll, setShowAll] = useState(false);
 
   const engine = useRef<VoiceEngine | null>(null);
   const history = useRef<Turn[]>([]);
@@ -118,7 +119,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   useEffect(() => {
     const el = captions.current;
     el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [lines, partial]);
+  }, [lines, showAll]);
 
   /** The teacher turns to the board and points at it for a while. */
   const point = useCallback((seconds: number) => {
@@ -153,6 +154,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
       history.current.push({ role: "user", text: said });
       if (!hidden) setLines((l) => [...l, { role: "student", text }]);
       setLines((l) => [...l, { role: "teacher", text: "" }]);
+      setError("");
       set("thinking");
 
       const ctrl = new AbortController();
@@ -384,7 +386,13 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const boardSide: BoardSide = upright ? "up" : "right";
   const visibleLines = lines.filter((l) => l.text || l.role === "student");
 
-  const lastTeacher = visibleLines.findLast((l) => l.role === "teacher");
+  const newest = visibleLines.at(-1);
+  const sentence = newest?.role === "teacher" ? (newest.text.split(/(?<=[.!?؟…۔])\s+/).at(-1) ?? "") : "";
+  const caption = partial
+    ? { key: "partial", text: partial, student: true }
+    : newest
+      ? { key: `${visibleLines.length}-${sentence}`, text: sentence || newest.text, student: newest.role === "student" }
+      : { key: "hello", text: live ? "سلام! یک لحظه…" : `سلام${studentName ? ` ${studentName}` : ""}! ${teacher.intro}`, student: false };
 
   return (
     <div className="lesson" style={{ "--teacher": teacher.color } as React.CSSProperties}>
@@ -416,7 +424,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
         )}
       </div>
 
-      <div className="lesson-layout">
+      <div className="lesson-layout" data-typing={showKeyboard && live}>
         <div className="lesson-stage">
           {/* The board, or a 3D visual in its place */}
           <div className="lesson-board board-root not-prose">
@@ -470,46 +478,38 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
           <div className="lesson-teacher-spot">
             {cast && <TeacherAvatar who={cast} color={teacher.color} sign={teacher.sign} mood={mood} pointing={live && pointing} board={boardSide} />}
           </div>
-          {status === "speaking" && lastTeacher?.text && <p className="lesson-subtitle">{lastTeacher.text.split(/(?<=[.!?؟…۔])\s+/).at(-1)}</p>}
         </div>
 
+        {/* Like the captions of a film: only what is being said now, over the classroom. */}
         <div className="lesson-panel">
-          <div ref={captions} className="lesson-captions">
-            {visibleLines.length === 0 && (
-              <div className="lesson-line lesson-teacher">
-                {live ? "سلام! یک لحظه…" : `سلام${studentName ? ` ${studentName}` : ""}! ${teacher.intro}`}
-              </div>
-            )}
-            {visibleLines.map((l, i) => (
-              <div key={i} className={cn("lesson-line", l.role === "student" ? "lesson-student" : "lesson-teacher")}>
-                {l.text}
-                {l.cut && <span className="lesson-cut"> — قطع شد</span>}
-              </div>
-            ))}
-            <AnimatePresence>
-              {partial && (
-                <motion.div
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  className="lesson-line lesson-student lesson-partial"
-                >
-                  {partial}
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
+          {showAll && (
+            <div ref={captions} className="lesson-captions" id="lesson-history">
+              {visibleLines.map((l, i) => (
+                <div key={i} className={cn("lesson-line", l.role === "student" ? "lesson-student" : "lesson-teacher")}>
+                  {l.text}
+                  {l.cut && <span className="lesson-cut"> — قطع شد</span>}
+                </div>
+              ))}
+            </div>
+          )}
 
-          <div className="lesson-foot">
-            {error ? (
-              <p role="alert" className="lesson-hint font-semibold text-danger">
-                {error}
-              </p>
-            ) : live && engineInfo && !engineInfo.canSpeak ? (
-              <p className="lesson-hint">این مرورگر صدای فارسی ندارد. برای صدا: Microsoft Edge</p>
-            ) : live && engineInfo && !engineInfo.canListen ? (
-              <p className="lesson-hint">این مرورگر صدای شما را نمی‌شنود؛ سوال را بنویسید.</p>
-            ) : null}
+          <div className="lesson-bar">
+            <div className="lesson-now">
+              {error ? (
+                <p role="alert" className="lesson-error">
+                  {error}
+                </p>
+              ) : (
+                <p key={caption.key} className={cn("lesson-caption", caption.student && "lesson-caption-student")}>
+                  {caption.text}
+                </p>
+              )}
+              {!error && live && engineInfo && !(engineInfo.canSpeak && engineInfo.canListen) && (
+                <p className="lesson-hint">
+                  {engineInfo.canSpeak ? "این مرورگر صدای شما را نمی‌شنود؛ سوال را بنویسید." : "این مرورگر صدای فارسی ندارد. برای صدا: Microsoft Edge"}
+                </p>
+              )}
+            </div>
 
             {showKeyboard && live && (
               <form onSubmit={submitTyped} className="lesson-type">
@@ -526,7 +526,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
               </form>
             )}
 
-            <div className="flex items-center justify-center gap-3">
+            <div className="lesson-controls">
               {live ? (
                 <>
                   {engineInfo?.canListen && (
@@ -551,6 +551,16 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
                     aria-label="نوشتن سوال"
                   >
                     <Keyboard className="size-5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAll((s) => !s)}
+                    className={cn("lesson-btn", showAll && "lesson-btn-on")}
+                    aria-expanded={showAll}
+                    aria-controls="lesson-history"
+                    aria-label="همه گفتگو"
+                  >
+                    <MessagesSquare className="size-5" />
                   </button>
                 </>
               ) : (

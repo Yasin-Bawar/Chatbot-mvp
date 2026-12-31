@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
-import { animate, canvas, floorShadow, pointerStick, type Arm, type Character, type Face } from "./rig";
+import { animate, canvas, floorShadow, pointerStick, restPose, type Arm, type Character, type Face } from "./rig";
 
 /**
  * «چراغ», the 3D teacher: a small robot with a lamp on its head. Built from
@@ -193,9 +193,9 @@ export function createRobot(color: string, chest: string): Character {
       const finger = add(hand, new THREE.CapsuleGeometry(0.027, 0.075, 4, 12), cream, i * 0.05, -0.145, 0);
       finger.rotation.z = i * 0.14;
     }
-    const thumb = add(hand, new THREE.CapsuleGeometry(0.027, 0.055, 4, 12), cream, -s * 0.095, -0.05, 0.02);
+    const thumb = add(hand, new THREE.CapsuleGeometry(0.027, 0.055, 4, 12), cream, -s * 0.095, -0.05, -0.02);
     thumb.rotation.z = -s * 0.9;
-    return { s, shoulder, elbow, hand, pose: { out: 0.2, fwd: 0, bend: 0.25, side: 0 } };
+    return { s, shoulder, elbow, hand, pose: restPose() };
   };
   const right = arm(1); // on the student's right: the side of the board
   const left = arm(-1);
