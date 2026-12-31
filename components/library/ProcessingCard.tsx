@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { motion } from "motion/react";
 import { Check, CircleX, Clock3, CloudUpload, LoaderCircle, Server, Sparkles, X } from "lucide-react";
 import { useBooksStore, type Book } from "@/lib/library/books-store";
@@ -94,7 +95,7 @@ export function ServerBookCard({ book }: { book: Book }) {
           <div className="truncate font-bold">{book.title}</div>
           <div className="text-xs text-muted">
             {phase === "done"
-              ? "آماده است! همای سعادت (۲) حالا از این کتاب درس می‌دهد. ✨"
+              ? `آماده است! ${BRAND.name} حالا از این کتاب درس می‌دهد. ✨`
               : failed
                 ? "پردازش ناکام شد"
                 : phase === "queued"
@@ -132,7 +133,7 @@ export function ServerBookCard({ book }: { book: Book }) {
             detail={`${toFaDigits(book.aiDone)} / ${toFaDigits(book.aiTotal)}`}
           />
         )}
-        <Step state={phase === "done" ? "done" : "todo"} label="ذخیره در حافظه همای سعادت (۲)" />
+        <Step state={phase === "done" ? "done" : "todo"} label={`ذخیره در حافظه ${BRAND.name}`} />
       </div>
 
       {!finished && (

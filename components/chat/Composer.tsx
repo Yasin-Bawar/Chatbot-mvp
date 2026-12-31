@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { AnimatePresence, motion } from "motion/react";
 import { ArrowUp, FileText, Globe, Lightbulb, ListChecks, Paperclip, Sparkles, Square, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
@@ -304,6 +305,7 @@ export function Composer({ chatId, streaming, variant, seed }: Props) {
                       onMouseDown={keepFocus}
                       onClick={() => updateSettings({ [key]: !on })}
                       title={title}
+                      aria-label={label}
                       aria-pressed={on}
                       className={cn(
                         "flex h-8 shrink-0 items-center gap-1.5 rounded-[10px] border px-2.5 text-[13px] shadow-[var(--shadow-sm)] transition",
@@ -313,7 +315,8 @@ export function Composer({ chatId, streaming, variant, seed }: Props) {
                       )}
                     >
                       <Icon className="size-4" />
-                      {label}
+                      {/* The web chip is only its icon on small phones, so nothing is cut off. */}
+                      <span className={cn(key === "webSearch" && "max-[430px]:hidden")}>{label}</span>
                     </motion.button>
                   ))}
                 </div>
@@ -328,7 +331,7 @@ export function Composer({ chatId, streaming, variant, seed }: Props) {
       </div>
       {variant === "dock" && (
         <p className="mt-1.5 hidden text-center text-[11px] text-muted sm:block">
-          همای سعادت (۲) هم ممکن است اشتباه کند. جواب‌های مهم را با کتاب و معلم خود چک کنید.
+          {BRAND.name} هم ممکن است اشتباه کند. جواب‌های مهم را با کتاب و معلم خود چک کنید.
         </p>
       )}
     </div>

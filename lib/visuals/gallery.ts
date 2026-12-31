@@ -5,8 +5,8 @@ import type { SimType, VisualKind } from "./types";
 
 /**
  * Everything on the «نمایش‌ها» page: every 3D visual and experiment, ready to
- * open without asking Homa (so it costs no AI credit). Each item is the same
- * JSON Homa would write in a ```globe / ```molecule / ```sim / ```anatomy block.
+ * open without asking the teacher (so it costs no AI credit). Each item is the same
+ * JSON the teacher would write in a ```globe / ```molecule / ```sim / ```anatomy block.
  */
 
 export type GallerySubject = "geography" | "physics" | "chemistry" | "biology";

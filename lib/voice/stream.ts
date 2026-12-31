@@ -1,7 +1,7 @@
 /**
  * Splits a voice teacher's streamed text into what to SAY (whole sentences, as
  * soon as each one is complete, so the voice can start early) and what to WRITE
- * on the board (`@board {json}` lines, `@clear`). Pure; tested in tests/voice.test.ts.
+ * on the board (`@board {json}` lines, `@clear`) or SHOW (`@show globe {json}`). Pure; tested in tests/voice.test.ts.
  */
 
 export interface TeacherChunk {
@@ -11,6 +11,8 @@ export interface TeacherChunk {
   board: string[];
   /** The board should be wiped before `board` is added. */
   clear: boolean;
+  /** A 3D visual to put on the stage (`@show globe {json}`). */
+  show?: { kind: string; json: string };
 }
 
 // A sentence ends at . ! ? ؟ … or ۔ followed by a space (or at the end of a line).
@@ -89,6 +91,12 @@ export class TeacherStream {
     if (this.inFence || this.expectJson) {
       this.expectJson = false;
       if (json.startsWith("{")) this.board(json, out);
+      return;
+    }
+    const show = json.match(/^@\s*show\s*:?\s*([a-z]+)\s*(\{.*\})\s*$/i);
+    if (show) {
+      out.show = { kind: show[1].toLowerCase(), json: show[2] };
+      this.boardLines++; // something is shown: no need to rescue spoken math
       return;
     }
     const command = json.match(/^@\s*(board|clear)\b\s*:?\s*(.*)$/i);

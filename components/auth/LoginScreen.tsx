@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { motion } from "motion/react";
 import { Eye, EyeOff, LoaderCircle, LockKeyhole, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -48,18 +49,18 @@ export function LoginScreen() {
   };
 
   return (
-    <div className="grid min-h-dvh w-full place-items-center bg-panel p-4" dir="rtl">
+    <div className="flex h-dvh w-full flex-col items-center overflow-y-auto bg-panel p-4" dir="rtl">
       <motion.form
         onSubmit={submit}
         method="post"
         action="/api/login"
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        className="card w-full max-w-sm rounded-[28px] p-7 text-center"
+        className="card my-auto w-full max-w-sm shrink-0 rounded-[28px] p-6 text-center sm:p-7"
       >
         <LogoMark className="mx-auto size-14" />
-        <h1 className="mt-3 text-[24px] font-black text-[#1e1b4b]">همای سعادت (۲)</h1>
-        <p className="mt-1 text-sm leading-7 text-muted">معلم هوشمند. برای ورود، نام کاربری و رمز را بنویسید.</p>
+        <h1 className="mt-3 text-[24px] font-black text-[#1e1b4b]">{BRAND.name}</h1>
+        <p className="mt-1 text-sm leading-7 text-muted">{BRAND.tagline}</p>
 
         <label className="mt-6 flex items-center gap-2 rounded-2xl border border-line bg-surface px-4 py-3 text-start shadow-[var(--shadow-sm)] focus-within:border-primary/40">
           <UserRound className="size-4 shrink-0 text-muted" />
@@ -94,7 +95,7 @@ export function LoginScreen() {
           <button
             type="button"
             onClick={() => setShow((s) => !s)}
-            className="text-muted hover:text-ink"
+            className="-my-2 -me-2 grid size-9 shrink-0 place-items-center rounded-xl text-muted hover:text-ink"
             aria-label={show ? "پنهان کردن رمز" : "نشان دادن رمز"}
           >
             {show ? <EyeOff className="size-4" /> : <Eye className="size-4" />}

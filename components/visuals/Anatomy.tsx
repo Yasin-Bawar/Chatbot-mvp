@@ -14,7 +14,7 @@ import { VisualError } from "./VisualError";
 
 /**
  * A real 3D human body (BodyParts3D, built by scripts/build-body-model.mjs):
- * switch body systems, see the organs Homa points out, tap any organ to read
+ * switch body systems, see the organs the teacher points out, tap any organ to read
  * what it does.
  */
 

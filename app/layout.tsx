@@ -1,3 +1,4 @@
+import { BRAND } from "@/lib/brand";
 import type { Metadata, Viewport } from "next";
 import "@fontsource-variable/vazirmatn";
 import "katex/dist/katex.min.css";
@@ -5,7 +6,7 @@ import "./globals.css";
 import { AppShell } from "@/components/layout/AppShell";
 
 export const metadata: Metadata = {
-  title: "همای سعادت (۲) | معلم هوشمند",
+  title: `${BRAND.name} | معلم هوشمند`,
   description: "معلم هوشمند برای شاگردان مکاتب افغانستان",
 };
 

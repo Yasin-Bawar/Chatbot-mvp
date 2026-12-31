@@ -1,25 +1,42 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowRight, Keyboard, LoaderCircle, Mic, MicOff, PhoneOff, Send, Sparkles } from "lucide-react";
+import { ArrowRight, Keyboard, LoaderCircle, Mic, MicOff, PhoneOff, Send, Undo2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { parseBoard } from "@/lib/board/parse";
-import { writeDuration } from "@/lib/board/timing";
+import { stepDuration, writeDuration } from "@/lib/board/timing";
 import { useChatStore } from "@/lib/chat/store";
 import type { Teacher } from "@/lib/teachers";
 import { createVoiceEngine, type Listener, type VoiceEngine } from "@/lib/voice/engines";
 import { unlockAudio } from "@/lib/voice/server-engine";
 import { boardRaw, soundsLikeEcho, TeacherStream, type TeacherChunk } from "@/lib/voice/stream";
 import { cn } from "@/lib/utils";
+import { parseVisual } from "@/lib/visuals/parse";
+import { VISUAL_LANGS, type VisualKind, type VisualSpec } from "@/lib/visuals/types";
 import { StepView } from "@/components/board/Board";
 import { ChalkText, ChalkWrite } from "@/components/board/Chalk";
 import { Orb } from "@/components/ui/Orb";
+import { VisualBody, visualTitle } from "@/components/visuals/VisualLayer";
+import type { BoardSide, Mood } from "./character";
+
+// three.js and the character load after the page itself, so the lesson opens fast on slow internet.
+const TeacherAvatar = dynamic(() => import("./TeacherAvatar"), {
+  ssr: false,
+  loading: () => (
+    <div className="avatar">
+      <Orb size={72} busy />
+    </div>
+  ),
+});
 
 /**
  * A live voice lesson: the student talks (or types), the teacher answers aloud
- * sentence by sentence and writes on the board. Talking while the teacher speaks
- * interrupts it, like in a real class.
+ * sentence by sentence, as a 3D character that writes on the board or puts a 3D
+ * visual on the stage. Talking while the teacher speaks interrupts it, like in a
+ * real class.
  */
 
 type Status = "idle" | "connecting" | "listening" | "thinking" | "speaking";
@@ -27,15 +44,31 @@ type Line = { role: "student" | "teacher"; text: string; cut?: boolean };
 type Turn = { role: "user" | "assistant"; text: string };
 
 const STATUS_TEXT: Record<Status, string> = {
-  idle: "برای شروع درس، دکمه را بزنید",
+  idle: "یک موضوع را انتخاب کنید یا «شروع درس» را بزنید",
   connecting: "در حال وصل شدن…",
   listening: "گوش می‌دهم… صحبت کنید",
   thinking: "فکر می‌کنم…",
-  speaking: "صحبت می‌کنم… هر وقت خواستید، صحبت کنید",
+  speaking: "هر وقت خواستید، وسط حرفم صحبت کنید",
 };
 
 /** Wait this long after the student's words arrive before answering (the server engine already waited for a pause). */
 const END_OF_TURN_MS = { browser: 900, azure: 700, server: 150 } as const;
+
+/** The teacher is glad about the student's answer. */
+const PRAISE = /آفرین|احسنت|عالی|بسیار خوب|خیلی خوب|شاباس|ډېر ښه|well done|great|excellent/i;
+
+/** Upright phones have the board above the teacher; everywhere else it is beside it. */
+const UPRIGHT = "(max-width: 899px) and (orientation: portrait)";
+const useUpright = () =>
+  useSyncExternalStore(
+    (changed) => {
+      const m = window.matchMedia(UPRIGHT);
+      m.addEventListener("change", changed);
+      return () => m.removeEventListener("change", changed);
+    },
+    () => window.matchMedia(UPRIGHT).matches,
+    () => false,
+  );
 
 export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const studentName = useChatStore((s) => s.settings.studentName);
@@ -45,6 +78,9 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const [board, setBoard] = useState<string[]>([]);
   // Bumped when the board is wiped, so new steps get fresh keys (and write themselves again).
   const [boardGen, setBoardGen] = useState(0);
+  const [visual, setVisual] = useState<VisualSpec | null>(null);
+  const [glad, setGlad] = useState(false);
+  const [pointing, setPointing] = useState(false);
   const [micOn, setMicOn] = useState(true);
   const [engineInfo, setEngineInfo] = useState<{ kind: string; canListen: boolean; canSpeak: boolean } | null>(null);
   const [error, setError] = useState("");
@@ -61,7 +97,10 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const heard = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const interruptedRef = useRef(false);
-  const captionsEnd = useRef<HTMLDivElement>(null);
+  const captions = useRef<HTMLDivElement>(null);
+  const boardBox = useRef<HTMLDivElement>(null);
+  const pointTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const upright = useUpright();
 
   const micOnRef = useRef(micOn);
   const set = (s: Status) => {
@@ -70,8 +109,16 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   };
 
   useEffect(() => {
-    captionsEnd.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+    const el = captions.current;
+    el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
   }, [lines, partial]);
+
+  /** The teacher turns to the board and points at it for a while. */
+  const point = useCallback((seconds: number) => {
+    if (pointTimer.current) clearTimeout(pointTimer.current);
+    setPointing(true);
+    pointTimer.current = setTimeout(() => setPointing(false), Math.min(9, Math.max(3, seconds)) * 1000);
+  }, []);
 
   /** Stops the teacher mid-answer (the student started talking). */
   const interrupt = useCallback(() => {
@@ -112,7 +159,19 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
           setBoard([]);
           setBoardGen((g) => g + 1);
         }
-        if (c.board.length) setBoard((b) => [...b, ...c.board]);
+        if (c.board.length || c.clear) setVisual(null); // back to the board
+        if (c.board.length) {
+          setBoard((b) => [...b, ...c.board]);
+          const steps = parseBoard(boardRaw(c.board)).steps;
+          point(steps.reduce((sum, step) => sum + stepDuration(step), 2));
+        }
+        if (c.show && VISUAL_LANGS.includes(c.show.kind as VisualKind)) {
+          const spec = parseVisual(c.show.kind as VisualKind, c.show.json);
+          if (spec) {
+            setVisual(spec);
+            point(5);
+          }
+        }
         for (const sentence of c.speech) {
           engine.current?.prefetch?.(sentence); // prepare the voice while earlier sentences play
           queue = queue.then(async () => {
@@ -123,6 +182,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
               return last?.role === "teacher" ? [...l.slice(0, -1), { ...last, text: `${last.text} ${sentence}`.trim() }] : l;
             });
             set("speaking");
+            setGlad(PRAISE.test(sentence));
             await engine.current?.speak(sentence);
             const failed = engine.current?.speakError?.();
             if (failed) setError(failed);
@@ -165,7 +225,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
         set(engine.current?.canListen && micOnRef.current ? "listening" : "idle");
       }
     },
-    [teacher.id],
+    [teacher.id, point],
   );
 
   /** What the student said, once they pause. */
@@ -220,12 +280,22 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     },
   });
 
-  const start = async () => {
+  const start = async (topic?: string) => {
+    if (statusRef.current !== "idle") return;
     unlockAudio(); // must happen inside the tap, before anything async (iPhones)
     setError("");
+    setBoard([]);
+    setVisual(null);
+    setLines([]);
+    history.current = [];
     set("connecting");
+    const opening = ++turnId.current;
     try {
       const e = await createVoiceEngine();
+      if (turnId.current !== opening) {
+        e.dispose();
+        return;
+      }
       engine.current = e;
       setEngineInfo({ kind: e.kind, canListen: e.canListen, canSpeak: e.canSpeak });
       if (!e.canListen) setShowKeyboard(true);
@@ -233,7 +303,9 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
         await e.listen(listener());
       }
       const name = studentName?.trim();
-      void send(name ? `[start] The student's name is ${name}.` : "[start]", true);
+      if (turnId.current !== opening) return; // left while connecting
+      if (topic) setLines((l) => [...l, { role: "student", text: topic }]);
+      void send(`[start${topic ? `: ${topic}` : ""}]${name ? ` The student's name is ${name}.` : ""}`, true);
     } catch (err) {
       console.error(err);
       setError("درس شروع نشد. دوباره امتحان کنید.");
@@ -249,6 +321,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     engine.current = null;
     liveRaw.current = null;
     setPartial("");
+    setGlad(false);
     set("idle");
   }, []);
 
@@ -280,87 +353,127 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
 
   const parsed = useMemo(() => parseBoard(boardRaw(board)), [board]);
 
+  // Keep the newest step in view while it is being written.
+  useEffect(() => {
+    const el = boardBox.current;
+    if (!el || !board.length) return;
+    const follow = () => el.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
+    const timers = [80, 700, 1600].map((ms) => setTimeout(follow, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [board, visual]);
+
   const live = status !== "idle";
+  const fresh = !live && lines.length === 0;
+  const mood: Mood =
+    status === "idle"
+      ? fresh
+        ? "hello"
+        : "idle"
+      : status === "connecting"
+        ? "thinking"
+        : status === "speaking" && glad
+          ? "happy"
+          : status;
+  const boardSide: BoardSide = upright ? "up" : "right";
   const visibleLines = lines.filter((l) => l.text || l.role === "student");
 
+  const lastTeacher = visibleLines.findLast((l) => l.role === "teacher");
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex items-center gap-3 border-b border-line px-4 py-3 md:px-6">
-        <Link
-          href="/teachers"
-          className="grid size-9 place-items-center rounded-xl text-muted hover:bg-surface-2"
-          aria-label="برگشت"
-        >
+    <div className="lesson" style={{ "--teacher": teacher.color } as React.CSSProperties}>
+      <div className="lesson-header">
+        <Link href="/teachers" className="lesson-back" aria-label="برگشت به معلم‌ها">
           <ArrowRight className="size-5" />
         </Link>
         <div className="min-w-0 flex-1">
-          <h1 className="truncate text-[17px] font-black">{teacher.name}</h1>
-          <p className="truncate text-xs text-muted">درس زنده با صدا · همای سعادت (۲)</p>
+          <h1 className="truncate text-[16px] font-black">{teacher.name}</h1>
+          <p className="lesson-status" aria-live="polite">
+            {status === "connecting" || status === "thinking" ? (
+              <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
+            ) : (
+              <span className="lesson-dot" data-status={status} />
+            )}
+            <span className="truncate">
+              {status === "listening" && !(micOn && engineInfo?.canListen) ? "سوال خود را بنویسید" : STATUS_TEXT[status]}
+            </span>
+          </p>
         </div>
         {engineInfo && (
           <span
             className="lesson-chip"
             title={engineInfo.kind === "server" ? "ElevenLabs" : engineInfo.kind === "azure" ? "صدای Azure" : "صدای خود مرورگر"}
           >
-            {engineInfo.kind === "browser" ? "صدای مرورگر" : "صدای طبیعی"}
+            {!engineInfo.canSpeak ? "بدون صدا" : engineInfo.kind === "browser" ? "صدای مرورگر" : "صدای طبیعی"}
           </span>
         )}
       </div>
 
       <div className="lesson-layout">
-        {/* The board */}
-        <div className="lesson-board board-root not-prose">
-          <div className="board-frame h-full">
-            <div className="board-surface h-full">
-              <div className="board-content h-full overflow-y-auto">
-                {parsed.title && (
-                  <div className="mb-3 text-center">
-                    <ChalkWrite dir="rtl" animate duration={writeDuration(parsed.title, 0.03)} className="board-title">
-                      <ChalkText text={parsed.title} />
-                    </ChalkWrite>
+        <div className="lesson-stage">
+          {/* The board, or a 3D visual in its place */}
+          <div className="lesson-board board-root not-prose">
+            <div className="board-frame lesson-frame">
+              {visual ? (
+                <div className="lesson-visual">
+                  <div className="lesson-visual-bar">
+                    <span className="min-w-0 flex-1 truncate">{visualTitle(visual)}</span>
+                    <button type="button" onClick={() => setVisual(null)}>
+                      <Undo2 className="size-4" /> تخته
+                    </button>
                   </div>
-                )}
-                <div className="flex flex-col gap-5">
-                  {parsed.steps.map((step, i) => (
-                    <StepView key={`${boardGen}-${i}`} step={step} animate />
-                  ))}
+                  <VisualBody spec={visual} />
                 </div>
-                {!parsed.title && parsed.steps.length === 0 && (
-                  <p className="pt-10 text-center text-sm opacity-60">معلم روی این تخته می‌نویسد.</p>
-                )}
+              ) : (
+                <div className="board-surface">
+                  <div ref={boardBox} className="board-content lesson-board-content">
+                    {parsed.title && (
+                      <div className="mb-3 text-center">
+                        <ChalkWrite dir="rtl" animate duration={writeDuration(parsed.title, 0.03)} className="board-title">
+                          <ChalkText text={parsed.title} />
+                        </ChalkWrite>
+                      </div>
+                    )}
+                    <div className="flex flex-col gap-4">
+                      {parsed.steps.map((step, i) => (
+                        <StepView key={`${boardGen}-${i}`} step={step} animate />
+                      ))}
+                    </div>
+                    {!parsed.title && parsed.steps.length === 0 && !live && (
+                      <div className="lesson-topics">
+                        <p>امروز چه یاد بگیریم؟</p>
+                        {teacher.topics.map((t) => (
+                          <button key={t} type="button" onClick={() => void start(t)}>
+                            {t}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
+              <div className="lesson-tray" aria-hidden>
+                <i />
+                <i />
+                <i />
               </div>
             </div>
           </div>
+
+          <div className="lesson-teacher-spot">
+            <TeacherAvatar color={teacher.color} sign={teacher.sign} mood={mood} pointing={live && pointing} board={boardSide} />
+          </div>
+          {status === "speaking" && lastTeacher?.text && <p className="lesson-subtitle">{lastTeacher.text.split(/(?<=[.!?؟…۔])\s+/).at(-1)}</p>}
         </div>
 
-        {/* The teacher */}
         <div className="lesson-panel">
-          <div className="lesson-head">
-            <Orb
-              size={88}
-              busy={status === "speaking" || status === "thinking"}
-              className={cn(status === "speaking" && "lesson-orb-talk")}
-            />
-            <p className="text-sm font-semibold text-ink-2" aria-live="polite">
-              {status === "connecting" || status === "thinking" ? (
-                <LoaderCircle className="me-1 inline size-4 animate-spin" />
-              ) : null}
-              {status === "listening" && !micOn ? "میکروفون خاموش است؛ سوال را بنویسید" : STATUS_TEXT[status]}
-            </p>
-          </div>
-
-          <div className="lesson-captions">
-            {visibleLines.length === 0 && !live && (
-              <div className="py-6 text-center text-sm leading-7 text-muted">
-                <Sparkles className="mx-auto mb-2 size-5 text-primary" />
-                {teacher.intro}
-                <br />
-                وسط صحبت معلم هم می‌توانید صحبت کنید؛ معلم گوش می‌دهد.
+          <div ref={captions} className="lesson-captions">
+            {visibleLines.length === 0 && (
+              <div className="lesson-line lesson-teacher">
+                {live ? "سلام! یک لحظه…" : `سلام${studentName ? ` ${studentName}` : ""}! ${teacher.intro}`}
               </div>
             )}
             {visibleLines.map((l, i) => (
               <div key={i} className={cn("lesson-line", l.role === "student" ? "lesson-student" : "lesson-teacher")}>
-                <span className="lesson-who">{l.role === "student" ? "شما" : "معلم"}</span>
                 {l.text}
                 {l.cut && <span className="lesson-cut"> — قطع شد</span>}
               </div>
@@ -373,76 +486,71 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
                   exit={{ opacity: 0 }}
                   className="lesson-line lesson-student lesson-partial"
                 >
-                  <span className="lesson-who">شما</span>
                   {partial}
                 </motion.div>
               )}
             </AnimatePresence>
-            <div ref={captionsEnd} />
           </div>
 
-          {error && (
-            <p role="alert" className="px-1 text-center text-xs font-semibold text-danger">
-              {error}
-            </p>
-          )}
-          {engineInfo && !engineInfo.canSpeak && (
-            <p className="px-1 text-center text-xs leading-6 text-muted">
-              این مرورگر صدای فارسی ندارد؛ جواب‌ها نوشته می‌شوند. برای شنیدن صدا، Microsoft Edge را امتحان کنید.
-            </p>
-          )}
-          {engineInfo && !engineInfo.canListen && (
-            <p className="px-1 text-center text-xs leading-6 text-muted">
-              این مرورگر صدای شما را نمی‌شنود؛ سوال را بنویسید (یا Chrome و Edge را امتحان کنید).
-            </p>
-          )}
+          <div className="lesson-foot">
+            {error ? (
+              <p role="alert" className="lesson-hint font-semibold text-danger">
+                {error}
+              </p>
+            ) : live && engineInfo && !engineInfo.canSpeak ? (
+              <p className="lesson-hint">این مرورگر صدای فارسی ندارد. برای صدا: Microsoft Edge</p>
+            ) : live && engineInfo && !engineInfo.canListen ? (
+              <p className="lesson-hint">این مرورگر صدای شما را نمی‌شنود؛ سوال را بنویسید.</p>
+            ) : null}
 
-          {showKeyboard && live && (
-            <form onSubmit={submitTyped} className="lesson-type">
-              <input
-                value={typed}
-                onChange={(e) => setTyped(e.target.value)}
-                placeholder="سوال خود را بنویسید…"
-                aria-label="سوال"
-              />
-              <button type="submit" disabled={!typed.trim()} aria-label="فرستادن">
-                <Send className="size-4" />
-              </button>
-            </form>
-          )}
+            {showKeyboard && live && (
+              <form onSubmit={submitTyped} className="lesson-type">
+                <input
+                  value={typed}
+                  onChange={(e) => setTyped(e.target.value)}
+                  placeholder="سوال شما…"
+                  aria-label="سوال"
+                  enterKeyHint="send"
+                />
+                <button type="submit" disabled={!typed.trim()} aria-label="فرستادن">
+                  <Send className="size-4 -scale-x-100" />
+                </button>
+              </form>
+            )}
 
-          <div className="flex items-center justify-center gap-3 pb-1">
-            {live ? (
-              <>
-                {engineInfo?.canListen && (
+            <div className="flex items-center justify-center gap-3">
+              {live ? (
+                <>
+                  {engineInfo?.canListen && (
+                    <button
+                      type="button"
+                      onClick={toggleMic}
+                      className={cn("lesson-btn", !micOn && "lesson-btn-off")}
+                      aria-pressed={micOn}
+                      aria-label={micOn ? "خاموش کردن میکروفون" : "روشن کردن میکروفون"}
+                    >
+                      {micOn ? <Mic className="size-5" /> : <MicOff className="size-5" />}
+                    </button>
+                  )}
+                  <button type="button" onClick={end} className="lesson-end">
+                    <PhoneOff className="size-5" /> پایان درس
+                  </button>
                   <button
                     type="button"
-                    onClick={toggleMic}
-                    className={cn("lesson-btn", !micOn && "lesson-btn-off")}
-                    aria-pressed={micOn}
-                    aria-label={micOn ? "خاموش کردن میکروفون" : "روشن کردن میکروفون"}
+                    onClick={() => setShowKeyboard((s) => !s)}
+                    className={cn("lesson-btn", showKeyboard && "lesson-btn-on")}
+                    aria-pressed={showKeyboard}
+                    aria-label="نوشتن سوال"
                   >
-                    {micOn ? <Mic className="size-5" /> : <MicOff className="size-5" />}
+                    <Keyboard className="size-5" />
                   </button>
-                )}
-                <button type="button" onClick={end} className="lesson-end">
-                  <PhoneOff className="size-5" /> پایان درس
+                </>
+              ) : (
+                <button type="button" onClick={() => void start()} className="lesson-start">
+                  <Mic className="size-5" /> {fresh ? "شروع درس" : "شروع دوباره"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => setShowKeyboard((s) => !s)}
-                  className={cn("lesson-btn", showKeyboard && "lesson-btn-on")}
-                  aria-pressed={showKeyboard}
-                  aria-label="نوشتن سوال"
-                >
-                  <Keyboard className="size-5" />
-                </button>
-              </>
-            ) : (
-              <button type="button" onClick={start} className="lesson-start">
-                <Mic className="size-5" /> شروع درس
-              </button>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </div>

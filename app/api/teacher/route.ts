@@ -4,7 +4,7 @@ import { voiceTeacherPrompt } from "@/lib/prompts/voice-teacher";
 import { friendlyError, getAnthropic, hasApiKey, isMockMode } from "@/lib/server/anthropic";
 import { recordUsage } from "@/lib/server/budget";
 import { currentUser, takeQuestion } from "@/lib/server/quota";
-import { teacherById } from "@/lib/teachers";
+import { teacherById, type Teacher } from "@/lib/teachers";
 
 /**
  * One turn of a voice lesson. Streams plain text: spoken Dari sentences and
@@ -37,8 +37,27 @@ const MOCK_TURNS = [
 عالی! جواب‌ها دو و سه هستند. سوال دیگری داری؟`,
 ];
 
-function mockStream(turn: number): Response {
-  const text = MOCK_TURNS[Math.min(turn, MOCK_TURNS.length - 1)];
+/** Demo turns for the other teachers: a visual (if the teacher has one), then the board. */
+const MOCK_SHOW: Record<string, string> = {
+  globe: `@show globe {"title": "افغانستان و همسایه‌ها", "focus": {"lat": 34, "lon": 66}, "zoom": 3, "highlight": ["Afghanistan", "Iran", "Pakistan"], "markers": [{"lat": 34.53, "lon": 69.17, "label": "کابل"}]}`,
+  molecule: `@show molecule {"preset": "water", "title": "مالیکول آب"}`,
+  sim: `@show sim {"type": "projectile", "title": "پرتاب توپ", "params": {"v0": 20, "angle": 45}}`,
+  anatomy: `@show anatomy {"title": "قلب", "system": "circulatory", "highlight": ["heart"]}`,
+};
+
+function mockTurns(teacher: Teacher): string[] {
+  if (teacher.id === "math") return MOCK_TURNS;
+  const show = teacher.visuals[0] ? `${MOCK_SHOW[teacher.visuals[0]]}\nببین، این را برایت آوردم. آن را بچرخان و بگو چه می‌بینی؟` : "";
+  return [
+    `سلام! خوش آمدی به درس ${teacher.subject}.\nامروز درباره «${teacher.topics[0]}» یاد بگیریم؟`,
+    ...(show ? [show] : []),
+    `@clear\n@board {"title": "${teacher.topics[0]}"}\n@board {"text": "این یک درس نمایشی است."}\nخوب، عنوان درس را روی تخته نوشتم. سوالی داری؟`,
+  ];
+}
+
+function mockStream(teacher: Teacher, turn: number): Response {
+  const turns = mockTurns(teacher);
+  const text = turns[Math.min(turn, turns.length - 1)];
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -59,7 +78,7 @@ export async function POST(req: Request) {
   if (!teacher) return Response.json({ error: "unknown_teacher" }, { status: 404 });
 
   const turns = parsed.data.messages.slice(-30);
-  if (isMockMode() || !hasApiKey()) return mockStream(turns.filter((m) => m.role === "assistant").length);
+  if (isMockMode() || !hasApiKey()) return mockStream(teacher, turns.filter((m) => m.role === "assistant").length);
 
   // The API needs the conversation to start with the student and alternate.
   const messages: { role: "user" | "assistant"; content: string }[] = [];

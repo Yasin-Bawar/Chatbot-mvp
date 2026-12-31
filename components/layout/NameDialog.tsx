@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { useState } from "react";
 import { useChatStore } from "@/lib/chat/store";
 import { Dialog } from "@/components/ui/Dialog";
@@ -17,7 +18,7 @@ export function NameDialog() {
     <Dialog
       open={open}
       onOpenChange={(o) => !o && updateSettings({ askedName: true })}
-      title="سلام! من همای سعادت (۲) هستم 👋"
+      title={`سلام! من ${BRAND.name} هستم 👋`}
       description="معلم هوشمند شما. نام شما چیست؟ (اختیاری)"
       className="max-w-md"
     >

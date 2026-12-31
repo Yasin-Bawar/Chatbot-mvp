@@ -105,7 +105,7 @@ export function Sidebar({ onClose }: { onClose?: () => void }) {
               <X className="size-4" />
             </button>
           ) : (
-            <kbd className="hidden rounded-lg bg-primary-soft px-1.5 py-0.5 font-sans text-[11px] font-semibold text-primary md:inline" dir="ltr">
+            <kbd className="hidden rounded-lg bg-primary-soft px-1.5 py-0.5 font-sans text-[11px] font-semibold text-primary desk:inline" dir="ltr">
               Ctrl K
             </kbd>
           )}
@@ -218,7 +218,7 @@ function ChatRow({ chat, active, onOpen }: { chat: Chat; active: boolean; onOpen
         <DropdownMenu.Trigger asChild>
           <button
             type="button"
-            className="me-1 grid size-8 shrink-0 place-items-center rounded-lg text-muted opacity-100 transition hover:bg-white hover:text-ink md:opacity-0 md:group-hover:opacity-100 data-[state=open]:opacity-100"
+            className="me-1 grid size-8 shrink-0 place-items-center rounded-lg text-muted opacity-100 transition hover:bg-white hover:text-ink [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
             aria-label="گزینه‌ها"
           >
             <Ellipsis className="size-4" />
@@ -286,7 +286,7 @@ function StudentFooter() {
           <button
             type="button"
             onClick={() => void logout()}
-            className="flex items-center gap-1 rounded-lg px-2 py-1 font-semibold text-ink-2 hover:bg-surface hover:text-danger"
+            className="-my-1 flex min-h-9 items-center gap-1 rounded-lg px-2.5 font-semibold text-ink-2 hover:bg-surface hover:text-danger"
           >
             <LogOut className="size-3.5" />
             خروج

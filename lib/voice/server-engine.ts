@@ -11,6 +11,7 @@
  */
 
 import type { Listener } from "./engines";
+import { loudness, mouth } from "./mouth";
 
 /* ---------- audio playback ---------- */
 
@@ -110,6 +111,7 @@ export function serverSpeaker(): ServerSpeaker {
           speaking = false;
           audio.onended = null;
           audio.onerror = null;
+          mouth.stop();
           URL.revokeObjectURL(url);
           resolve();
         };
@@ -117,6 +119,12 @@ export function serverSpeaker(): ServerSpeaker {
         audio.onended = done;
         audio.onerror = done;
         audio.src = url;
+        audio.onplaying = () => {
+          if (finish !== done) return;
+          mouth.followText(text);
+          // Switch to the real loudness of this recording as soon as it is measured.
+          void loudness(url).then((l) => l && finish === done && mouth.followSound(l, () => audio.currentTime));
+        };
         audio.play().catch(done);
       });
     },

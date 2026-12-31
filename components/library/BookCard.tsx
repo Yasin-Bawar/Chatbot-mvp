@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import { motion } from "motion/react";
 import { BookOpen, Ellipsis, Eye, MessageSquare, Play, Trash2 } from "lucide-react";
@@ -163,7 +164,7 @@ export function BookCard({ book, onPreview }: { book: Book; onPreview: (book: Bo
         </div>
       </div>
 
-      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete} title="حذف کتاب؟" description={`«${book.title}» و همه متن‌های آن از حافظه همای سعادت (۲) پاک می‌شود.`} className="max-w-sm">
+      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete} title="حذف کتاب؟" description={`«${book.title}» و همه متن‌های آن از حافظه ${BRAND.name} پاک می‌شود.`} className="max-w-sm">
         <div className="flex gap-2 p-5">
           <button type="button" onClick={doDelete} className="flex-1 rounded-2xl bg-danger px-4 py-2.5 font-semibold text-white hover:brightness-110">
             بله، حذف شود

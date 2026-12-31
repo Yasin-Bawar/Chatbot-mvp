@@ -21,6 +21,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const chromeHidden = useUi((s) => s.chromeHidden) && pathname === "/";
   // The login page stands alone (no menu, no chats).
   const bare = pathname === "/login";
+  // A voice lesson has its own header with a back button: give it the whole screen.
+  const lesson = /^\/teachers\/./.test(pathname);
 
   // Close the mobile drawer on navigation.
   const [lastPath, setLastPath] = useState(pathname);
@@ -46,9 +48,9 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   return (
     <DirectionProvider dir="rtl">
-      <div className="flex h-dvh w-full gap-3 overflow-hidden p-0 md:p-3">
+      <div className="flex h-dvh w-full gap-3 overflow-hidden p-0 desk:p-3">
         {/* Desktop sidebar */}
-        <aside className="hidden w-[288px] shrink-0 md:block">
+        <aside className="hidden w-[272px] shrink-0 desk:block xl:w-[288px]">
           <Sidebar />
         </aside>
 
@@ -57,14 +59,14 @@ export function AppShell({ children }: { children: ReactNode }) {
           {drawerOpen && (
             <>
               <motion.div
-                className="fixed inset-0 z-40 bg-[#1f2330]/30 backdrop-blur-[2px] md:hidden"
+                className="fixed inset-0 z-40 bg-[#1f2330]/30 backdrop-blur-[2px] desk:hidden"
                 initial={{ opacity: 0 }}
                 animate={{ opacity: 1 }}
                 exit={{ opacity: 0 }}
                 onClick={() => setDrawerOpen(false)}
               />
               <motion.aside
-                className="fixed inset-y-0 start-0 z-50 w-[86vw] max-w-[320px] p-2 md:hidden"
+                className="fixed inset-y-0 start-0 z-50 w-[86vw] max-w-[320px] p-2 desk:hidden"
                 initial={{ x: "100%" }}
                 animate={{ x: 0 }}
                 exit={{ x: "100%" }}
@@ -76,9 +78,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           )}
         </AnimatePresence>
 
-        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-panel md:rounded-[28px] md:border md:border-line">
+        <main className="relative flex min-w-0 flex-1 flex-col overflow-hidden bg-panel desk:rounded-[28px] desk:border desk:border-line">
           {/* Mobile top bar (slides away while reading an answer) */}
-          <div className="md:hidden">
+          <div className={lesson ? "hidden" : "desk:hidden"}>
             <div className="chrome-collapse" data-hidden={chromeHidden ? "true" : undefined}>
               <div>
                 <div className="flex items-center justify-between border-b border-line bg-surface/80 px-2 py-1 backdrop-blur">

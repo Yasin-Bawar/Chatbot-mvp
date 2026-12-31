@@ -1,9 +1,13 @@
-# همای سعادت (۲) — معلم هوشمند برای شاگردان افغانستان
+# چراغ (Cheragh) — معلم هوشمند برای همه شاگردان افغانستان
 
-**Homay-e Saadat 2** (همای سعادت (۲)) is a Farsi (Dari) AI teacher chatbot for school students in Afghanistan, built with Next.js and the official Anthropic SDK (Claude). Teachers upload school-book PDFs in the **Library**; Homa extracts the full text, stores it as memory, and teaches from the books with page citations.
+**Cheragh** (چراغ, "lamp": the same word in Dari and Pashto) is a Dari AI teacher for school students all over Afghanistan, built with Next.js and the official Anthropic SDK (Claude). Teachers upload school-book PDFs in the **Library**; Cheragh extracts the full text, stores it as memory, and teaches from the books with page citations.
 
 <p align="center">
   <img src="docs/screenshots/home.jpg" alt="Home screen" width="760" />
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/lesson.jpg" alt="The 3D lamp-robot teacher pointing at the board in a live voice lesson" width="760" />
 </p>
 
 <p align="center">
@@ -33,17 +37,17 @@
   - tips become 💡 callout cards and tables become styled cards;
   - math is typeset with KaTeX;
   - code blocks have a copy button.
-- **Teacher's board** (تخته): for math, physics and chemistry problems, Homa solves the problem on a chalkboard inside the chat, step by step, like a teacher in class.
+- **Teacher's board** (تخته): for math, physics and chemistry problems, Cheragh solves the problem on a chalkboard inside the chat, step by step, like a teacher in class.
   - Equations are written line by line with a moving piece of chalk, and short Dari notes explain each step.
   - Function graphs and geometry or physics sketches (triangles, angles, circles, force arrows) are drawn stroke by stroke.
   - The final answer is boxed.
   - A new board **opens full screen by itself** and is written slowly, step by step. A big control bar suits phones: play/pause, previous/next, replay, show all, and a **speed** button (آهسته / عادی / تیز, remembered on the device).
   - In the chat, the board stays as a compact card: tap it to open full screen again. Answers opened from history show complete and can be replayed.
   - Keyboard in full screen: Space play/pause, ← next, → previous, Esc close.
-- **Duolingo-style exams** (آزمونک): Homa's quiz appears as an exam card in the chat; it opens full screen when the student presses «شروع آزمون» (never by itself).
+- **Duolingo-style exams** (آزمونک): Cheragh's quiz appears as an exam card in the chat; it opens full screen when the student presses «شروع آزمون» (never by itself).
   - One question at a time, with a progress bar, a 🔥 streak, big 3D answer buttons, «بررسی» (check) and «نمی‌دانم» (I don't know), and a green/red feedback sheet with the explanation. There are small sounds (they can be muted) and confetti.
   - The results screen shows the score, time and best streak, with «تمرین اشتباهات» (practice mistakes) and «دوباره» (retry).
-  - **«برگشت به هما و فرستادن نتیجه»** returns to the chat and sends the result as a card; Homa then explains each mistake. Quiz mode switches off so she explains instead of quizzing again.
+  - **«برگشت به چراغ و فرستادن نتیجه»** returns to the chat and sends the result as a card; Cheragh then explains each mistake. Quiz mode switches off so it explains instead of quizzing again.
   - Keyboard: 1–4 choose, Enter checks/continues, Esc exits.
 - **Interactive visuals** that open full screen by themselves once, for a new answer, and stay as a small card in the chat. They are kept calm and simple: one colour per subject (geography teal, chemistry green, physics blue), light textbook-style pages, and very little text.
   - **3D Earth** (```` ```globe ````) for geography and history: a real NASA satellite photo with mountain relief (the Hindu Kush stands out), country borders, rivers with Dari names (آمو دریا، هلمند، هریرود…), highlighted countries, cities, and routes such as the Silk Road. One button switches to a clean political map. Tap a country to see its Dari name. **Countries mode** (the flag button, or `"countries": true`) names every country with its flag; bigger countries show first and smaller ones appear as you zoom in. Tap a country, or search for one by Dari or English name, to outline it and see a card with its flag. Drag to turn and pinch to zoom. All map data and images are bundled (under 1 MB compressed) and load only when the globe opens.
@@ -53,7 +57,7 @@
   - **States of matter** (```` ```sim ```` with `"type": "states"`): particles in a jar change from a vibrating solid to a sliding liquid to a fast gas as the temperature slider passes the melting and boiling points.
 - **Room to read:** answers use the full width; the top bars slide away while scrolling down and come back when scrolling up; and the message box is a single line until it is tapped.
 - Chips under the input box (shown when it is tapped): 📎 attach a photo or PDF (photos are compressed for slow internet), 💡 تفکر عمیق (deeper thinking), 📝 آزمونک (quiz mode), 🌐 جستجوی وب (web search). Small coloured dots show which modes are on.
-- A model picker (هما پیشرفته = Claude Sonnet 4.6, هما سبک = Claude Haiku 5.5) and a book picker that limits answers to chosen books.
+- A model picker (چراغ پیشرفته = Claude Sonnet 4.6, چراغ سبک = Claude Haiku 5.5) and a book picker that limits answers to chosen books.
 - Claude-style features:
   - stop, regenerate, and edit-and-resend;
   - copy and 👍/👎 on answers;
@@ -70,10 +74,14 @@
 - Live progress, resume for books with unread pages, a page-by-page text preview (with «خواندن دوباره این صفحه با هوش مصنوعی» to re-read one page), "ask about this book", and delete.
 - Search runs on Postgres with Farsi-aware normalization and stemming. Claude searches the books through the tools `search_books` and `read_book_pages` and cites pages.
 
-### «معلم‌ها»: voice teachers
+### «معلم‌ها»: voice lessons with a 3D teacher
 
-The «معلم‌ها» page (`/teachers`) has one voice teacher per subject; the **math teacher** is ready (the others show «به زودی»). It is a live private lesson:
+The «معلم‌ها» page (`/teachers`) has **گفتگو با چراغ** (every subject) and one teacher each for math, physics, chemistry, biology, geography and history, English and Dari (Pashto shows «به زودی»). It is a live private lesson in a small classroom:
 
+- **A 3D teacher** stands beside the board: an original lamp-robot built in code (`components/teachers/character.ts`, nothing to download), so it is clearly not a person. Its mouth follows the real loudness of the voice, and it listens with a hand to its ear, thinks, points at the board with a stick while something is written, and celebrates a good answer.
+- **3D visuals on the stage:** the teacher can replace the board with a globe, molecule, experiment or the 3D body (`@show globe {json}`), which the student can turn and try.
+- Three topics per teacher start a lesson with one tap.
+- With no Persian voice on the device, sentences appear one by one at reading speed.
 - The student talks (or types); the teacher answers **aloud**, sentence by sentence as the answer streams, and **writes on the chalkboard** at the same time (title, math lines with notes, graphs, the boxed answer).
 - The student can **interrupt**: talking while the teacher speaks stops the voice and the answer, and the teacher answers the new question. The teacher's own voice coming back through the microphone is ignored.
 - The teacher teaches step by step and asks the student to try the next step, instead of solving everything at once.
@@ -89,11 +97,15 @@ If the voice does not work, open `/api/speech/check` on your site: it tries the 
 
 The board: the teacher writes `@board {json}` lines (the chat board's JSON). The reader also accepts the other forms models produce (```board fences, bare JSON lines, `@board:`), and math the teacher only said out loud is put on the board anyway.
 
-Code: `lib/teachers.ts` (teachers), `lib/prompts/voice-teacher.ts` (how the teacher talks and writes), `app/api/teacher/route.ts` (one streamed turn), `lib/voice/stream.ts` (splits speech from board lines), `lib/voice/engines.ts` (browser and Azure speech), `lib/voice/server-engine.ts` and `lib/server/voice.ts` (ElevenLabs and Groq), `components/teachers/VoiceLesson.tsx` (the lesson).
+Code: `lib/teachers.ts` (teachers), `lib/prompts/voice-teacher.ts` (how the teacher talks and writes), `app/api/teacher/route.ts` (one streamed turn), `lib/voice/stream.ts` (splits speech from board lines), `lib/voice/engines.ts` (browser and Azure speech), `lib/voice/server-engine.ts` and `lib/server/voice.ts` (ElevenLabs and Groq), `lib/voice/mouth.ts` (lip sync), `components/teachers/VoiceLesson.tsx` (the lesson), `components/teachers/TeacherAvatar.tsx` (the 3D canvas).
+
+### Name
+
+The name, its Latin form and the tagline are in `lib/brand.ts`; changing them there renames the whole app.
 
 ### Password
 
-The whole site needs a login at `/login`. For now there are two fixed accounts (passwords in `lib/auth.ts`):
+The whole site needs a login at `/login`. For now there are two fixed accounts. Set `ADMIN_PASSWORD` and `TEACHER_PASSWORD` in Vercel: the ones in `lib/auth.ts` are only a fallback, and anyone who can see the repository can read them.
 
 | Username | Can do |
 | --- | --- |
@@ -104,11 +116,11 @@ A login lasts 30 days (an HTTP-only cookie signed with HMAC; set `AUTH_SECRET` t
 
 ### «نمایش‌ها»: every visual in one place
 
-The «نمایش‌ها» page (`/visuals`, in the side menu) lists every 3D visual and experiment by subject (geography, physics, chemistry, biology), with search and subject tabs: 4 globes (the Earth, countries of the world with flags, Afghanistan and its neighbours, the Silk Road), 10 physics experiments, 5 chemistry experiments, 13 molecules and the human body with its 8 systems. They open full screen right away, without asking Homa, so they use no AI credit. The list is in `lib/visuals/gallery.ts`.
+The «نمایش‌ها» page (`/visuals`, in the side menu) lists every 3D visual and experiment by subject (geography, physics, chemistry, biology), with search and subject tabs: 4 globes (the Earth, countries of the world with flags, Afghanistan and its neighbours, the Silk Road), 10 physics experiments, 5 chemistry experiments, 13 molecules and the human body with its 8 systems. They open full screen right away, without asking Cheragh, so they use no AI credit. The list is in `lib/visuals/gallery.ts`.
 
 ### Interactive human body for biology
 
-Homa can include an `anatomy` block in biology answers. It opens a **real 3D human body**: [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/), an adult male body built from medical scans by DBCLS (Japan). Students rotate and zoom, switch between eight body systems (digestive, breathing, blood, nerves, urinary, skeleton, muscles, skin), and tap any of 27 organs and bone groups to read a short Dari explanation and an understanding question. The organs Homa points out keep their colour, glow softly and get Dari labels; the rest of the body turns see-through, and the camera flies to them. A button makes the heart beat and the lungs breathe.
+Cheragh can include an `anatomy` block in biology answers. It opens a **real 3D human body**: [BodyParts3D](https://dbarchive.biosciencedbc.jp/en/bodyparts3d/), an adult male body built from medical scans by DBCLS (Japan). Students rotate and zoom, switch between eight body systems (digestive, breathing, blood, nerves, urinary, skeleton, muscles, skin), and tap any of 27 organs and bone groups to read a short Dari explanation and an understanding question. The organs Cheragh points out keep their colour, glow softly and get Dari labels; the rest of the body turns see-through, and the camera flies to them. A button makes the heart beat and the lungs breathe.
 
 Try: «بدن انسان را سه‌بعدی نشان بده و کار قلب را توضیح بده.»
 

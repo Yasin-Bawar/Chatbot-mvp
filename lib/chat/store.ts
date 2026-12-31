@@ -9,15 +9,15 @@ import type { ChatStreamEvent } from "@/lib/stream-protocol";
 import type { Chat, ChatMessage, Settings } from "./types";
 
 /**
- * IndexedDB storage with debounced writes: streaming updates the store many
- * times per second, but we only persist the latest snapshot every ~700 ms.
+ * IndexedDB storage with throttled writes. A single change (a setting, a new
+ * message) is saved at once, so leaving the page right after it loses nothing;
+ * while an answer streams, the latest snapshot is saved every ~700 ms.
  */
-function createDebouncedIdbStorage(delay = 700): StateStorage {
+function createThrottledIdbStorage(delay = 700): StateStorage {
   const pending = new Map<string, string>();
   let timer: ReturnType<typeof setTimeout> | null = null;
 
   const flush = async () => {
-    timer = null;
     const entries = [...pending.entries()];
     pending.clear();
     for (const [key, value] of entries) {
@@ -51,8 +51,13 @@ function createDebouncedIdbStorage(delay = 700): StateStorage {
     setItem: (name, value) => {
       if (typeof indexedDB === "undefined") return; // server render
       pending.set(name, value);
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(flush, delay);
+      if (timer) return; // saved recently: the next save takes this change too
+      void flush();
+      const next = () => {
+        timer = pending.size ? setTimeout(next, delay) : null;
+        if (pending.size) void flush();
+      };
+      timer = setTimeout(next, delay);
     },
     removeItem: async (name) => {
       pending.delete(name);
@@ -202,7 +207,7 @@ export const useChatStore = create<ChatState>()(
     }),
     {
       name: "dana-chats-v1",
-      storage: createJSONStorage(() => createDebouncedIdbStorage()),
+      storage: createJSONStorage(() => createThrottledIdbStorage()),
       partialize: (s) => ({ chats: s.chats, activeChatId: s.activeChatId, settings: s.settings }),
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<ChatState>;

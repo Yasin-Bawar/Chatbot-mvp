@@ -1,8 +1,10 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, Atom, BookOpenText, Calculator, FlaskConical, Globe2, Languages } from "lucide-react";
+import { ArrowDown, ArrowLeft, Atom, BookOpenText, Calculator, FlaskConical, Globe2, Languages, Mic } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
+import { BRAND } from "@/lib/brand";
 import { useChatStore } from "@/lib/chat/store";
 import { useMounted } from "@/lib/hooks/useMounted";
 import { useStickToBottom } from "@/lib/hooks/useStickToBottom";
@@ -126,7 +128,18 @@ export function ChatScreen() {
               <Composer chatId={null} streaming={false} variant="hero" seed={seed} />
             </motion.div>
 
-            <div className="mt-5 grid w-full grid-cols-2 gap-2 sm:grid-cols-3">
+            <Link href="/teachers/cheragh" className="talk-link">
+              <span className="talk-mic">
+                <Mic className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <b className="block text-[14.5px]">با {BRAND.name} گفتگو کنید</b>
+                <span className="block text-[12.5px] leading-6 text-ink-2">درس زنده با صدا، تخته و معلم سه‌بعدی</span>
+              </span>
+              <ArrowLeft className="size-5 text-primary" />
+            </Link>
+
+            <div className="mt-3 grid w-full grid-cols-2 gap-2 sm:grid-cols-3">
               {SUGGESTIONS.map(({ Icon, color, title, text }, i) => (
                 <motion.button
                   key={title}

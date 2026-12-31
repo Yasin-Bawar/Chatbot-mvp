@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import * as Popover from "@radix-ui/react-popover";
 import { BookOpen, Check, ChevronDown, Library } from "lucide-react";
@@ -91,7 +92,7 @@ export function BookScopePicker() {
           sideOffset={6}
           className="menu-content z-50 w-80 rounded-2xl border border-line bg-surface p-2 shadow-[var(--shadow-lg)]"
         >
-          <div className="px-2 pb-2 pt-1 text-xs leading-6 text-muted">همای سعادت (۲) از کدام کتاب‌ها درس بدهد؟</div>
+          <div className="px-2 pb-2 pt-1 text-xs leading-6 text-muted">{BRAND.name} از کدام کتاب‌ها درس بدهد؟</div>
           <button
             type="button"
             onClick={() => updateSettings({ bookIds: [] })}

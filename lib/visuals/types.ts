@@ -1,7 +1,7 @@
 import type { BodySystem } from "./anatomy";
 
 /**
- * Interactive visuals Homa can put in an answer, each as one JSON object in a
+ * Interactive visuals the teacher can put in an answer, each as one JSON object in a
  * fenced block: ```globe, ```molecule, ```sim or ```anatomy. They open full screen.
  */
 

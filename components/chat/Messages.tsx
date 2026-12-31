@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { AnimatePresence, motion } from "motion/react";
 import {
   BookOpen,
@@ -135,7 +136,7 @@ export const UserMessage = memo(function UserMessage({
       )}
 
       {!editing && (
-        <div className="flex gap-0.5 opacity-100 transition md:opacity-0 md:group-hover:opacity-100">
+        <div className="flex gap-0.5 opacity-100 transition [@media(hover:hover)]:opacity-0 group-hover:opacity-100 focus-within:opacity-100">
           <button type="button" className={iconBtn} onClick={() => copy(message.text)} aria-label="کاپی">
             {copied ? <Check className="size-4 text-success" /> : <Copy className="size-4" />}
           </button>
@@ -197,7 +198,7 @@ export const AssistantMessage = memo(function AssistantMessage({
       {/* Name row on top, so the answer itself can use the full width. */}
       <div className="flex h-7 items-center gap-2">
         <Orb size={22} busy={streaming} />
-        <span className="text-[13.5px] font-bold text-ink">همای سعادت (۲)</span>
+        <span className="text-[13.5px] font-bold text-ink">{BRAND.name}</span>
         {status && <span className="shimmer text-[12.5px] font-medium">{status}</span>}
       </div>
       <div className="min-w-0 space-y-2.5">

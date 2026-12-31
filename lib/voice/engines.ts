@@ -1,5 +1,6 @@
 "use client";
 
+import { mouth, readingTime } from "./mouth";
 import { serverListener, serverSpeaker } from "./server-engine";
 
 /**
@@ -176,7 +177,20 @@ async function browserEngine(): Promise<VoiceEngine> {
       rec = null;
     },
     speak(text) {
-      if (!voice) return Promise.resolve();
+      if (!voice) {
+        // No Persian voice on this device: show each sentence for as long as it takes to read.
+        return new Promise<void>((resolve) => {
+          const done = () => {
+            clearTimeout(t);
+            pending = pending.filter((f) => f !== done);
+            mouth.stop();
+            resolve();
+          };
+          const t = setTimeout(done, readingTime(text));
+          pending.push(done);
+          mouth.followText(text);
+        });
+      }
       return new Promise<void>((resolve) => {
         const u = new SpeechSynthesisUtterance(text);
         u.voice = voice;
@@ -184,9 +198,12 @@ async function browserEngine(): Promise<VoiceEngine> {
         u.rate = 0.95;
         const done = () => {
           pending = pending.filter((f) => f !== done);
+          mouth.stop();
           resolve();
         };
         pending.push(done);
+        u.onstart = () => mouth.followText(text);
+        u.onboundary = (e) => mouth.seek(e.charIndex);
         u.onend = done;
         u.onerror = done;
         speechSynthesis.speak(u);
@@ -271,10 +288,12 @@ async function azureEngine(token: string, region: string, voiceName: string): Pr
           if (finished) return;
           finished = true;
           if (current?.player === player) current = null;
+          mouth.stop();
           resolve();
         };
         player.onAudioEnd = done;
         current = { player, done };
+        player.onAudioStart = () => mouth.followText(text);
         const synth = new sdk.SpeechSynthesizer(config, sdk.AudioConfig.fromSpeakerOutput(player));
         synth.speakTextAsync(
           text,

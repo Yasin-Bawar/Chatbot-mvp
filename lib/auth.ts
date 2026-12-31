@@ -1,5 +1,7 @@
 /**
- * Login for the whole website. For now there are two fixed accounts:
+ * Login for the whole website. For now there are two fixed accounts (set
+ * ADMIN_PASSWORD and TEACHER_PASSWORD in the environment to replace the
+ * passwords below; do that for any site real students use):
  * - admin   : everything, no daily limit
  * - teacher : 20 AI questions a day, no library
  *
@@ -25,8 +27,8 @@ export type AppUser = {
 type Account = AppUser & { password: string };
 
 const ACCOUNTS: Account[] = [
-  { username: "admin", password: "Yasin2025@", name: "مدیر", role: "admin", dailyLimit: null },
-  { username: "teacher", password: "12345678", name: "معلم", role: "teacher", dailyLimit: 20 },
+  { username: "admin", password: process.env.ADMIN_PASSWORD?.trim() || "Yasin2025@", name: "مدیر", role: "admin", dailyLimit: null },
+  { username: "teacher", password: process.env.TEACHER_PASSWORD?.trim() || "12345678", name: "معلم", role: "teacher", dailyLimit: 20 },
 ];
 
 const publicUser = ({ password: _password, ...user }: Account): AppUser => user;

@@ -1,9 +1,21 @@
+import { BRAND } from "./brand";
+import type { VisualKind } from "./visuals/types";
+
 /**
- * Voice teachers on the «معلم‌ها» page. Each subject gets its own teacher; only
- * the math teacher is ready for now.
+ * Voice teachers on the «معلم‌ها» page: one friendly 3D character that teaches
+ * every subject, with its own colour, chest sign, first topics and 3D visuals.
  */
 
-export type TeacherId = "math" | "physics" | "chemistry" | "biology" | "english" | "dari";
+export type TeacherId =
+  | "cheragh"
+  | "math"
+  | "physics"
+  | "chemistry"
+  | "biology"
+  | "geography"
+  | "english"
+  | "dari"
+  | "pashto";
 
 export interface Teacher {
   id: TeacherId;
@@ -12,23 +24,115 @@ export interface Teacher {
   name: string;
   intro: string;
   color: string;
+  /** Written on the character's chest. */
+  sign: string;
+  /** Lessons to start with one tap. */
+  topics: string[];
+  /** 3D visuals this teacher may put on the stage. */
+  visuals: VisualKind[];
   ready: boolean;
 }
 
 export const TEACHERS: Teacher[] = [
   {
+    id: "cheragh",
+    subject: "همه مضمون‌ها",
+    name: `گفتگو با ${BRAND.name}`,
+    intro: "هر سوالی از هر مضمونی دارید، با صدا بپرسید.",
+    color: "#4F46E5",
+    sign: "؟",
+    topics: ["جمع کسرها چطور است؟", "باران چطور ساخته می‌شود؟", "قلب من چطور کار می‌کند؟"],
+    visuals: ["globe", "molecule", "sim", "anatomy"],
+    ready: true,
+  },
+  {
     id: "math",
     subject: "ریاضی",
     name: "معلم ریاضی",
-    intro: "با صدا سوال بپرسید؛ معلم جواب می‌دهد و روی تخته حل می‌کند.",
-    color: "#4F46E5",
+    intro: "معادله، کسر، هندسه و گراف، قدم به قدم روی تخته.",
+    color: "#4338CA",
+    sign: "√x",
+    topics: ["معادله درجه دوم", "جمع و تفریق کسرها", "مساحت مثلث"],
+    visuals: [],
     ready: true,
   },
-  { id: "physics", subject: "فزیک", name: "معلم فزیک", intro: "به زودی", color: "#0EA5E9", ready: false },
-  { id: "chemistry", subject: "کیمیا", name: "معلم کیمیا", intro: "به زودی", color: "#7C3AED", ready: false },
-  { id: "biology", subject: "بیولوژی", name: "معلم بیولوژی", intro: "به زودی", color: "#16A34A", ready: false },
-  { id: "english", subject: "انگلیسی", name: "معلم انگلیسی", intro: "به زودی", color: "#F59E0B", ready: false },
-  { id: "dari", subject: "دری", name: "معلم دری", intro: "به زودی", color: "#EF4444", ready: false },
+  {
+    id: "physics",
+    subject: "فزیک",
+    name: "معلم فزیک",
+    intro: "حرکت، قوه، برق و نور، با آزمایش زنده.",
+    color: "#0284C7",
+    sign: "F=ma",
+    topics: ["قانون دوم نیوتن", "پرتاب توپ", "قانون اوم"],
+    visuals: ["sim"],
+    ready: true,
+  },
+  {
+    id: "chemistry",
+    subject: "کیمیا",
+    name: "معلم کیمیا",
+    intro: "اتوم، مالیکول و تعامل، با مدل سه‌بعدی.",
+    color: "#0F766E",
+    sign: "H₂O",
+    topics: ["مالیکول آب", "ساختمان اتوم", "تیزاب و قلوی"],
+    visuals: ["molecule", "sim"],
+    ready: true,
+  },
+  {
+    id: "biology",
+    subject: "بیولوژی",
+    name: "معلم بیولوژی",
+    intro: "بدن انسان، حجره و نبات، با بدن سه‌بعدی.",
+    color: "#15803D",
+    sign: "DNA",
+    topics: ["قلب و گردش خون", "سیستم هاضمه", "ترکیب ضیایی"],
+    visuals: ["anatomy"],
+    ready: true,
+  },
+  {
+    id: "geography",
+    subject: "جغرافیه و تاریخ",
+    name: "معلم جغرافیه",
+    intro: "کشورها، دریاها و تاریخ، روی کره زمین.",
+    color: "#B45309",
+    sign: "N",
+    topics: ["افغانستان و همسایه‌ها", "راه ابریشم", "دریاهای افغانستان"],
+    visuals: ["globe"],
+    ready: true,
+  },
+  {
+    id: "english",
+    subject: "انگلیسی",
+    name: "معلم انگلیسی",
+    intro: "مکالمه، گرامر و لغت با تمرین گفتاری.",
+    color: "#BE185D",
+    sign: "ABC",
+    topics: ["معرفی خود به انگلیسی", "Present simple", "لغت‌های مکتب"],
+    visuals: [],
+    ready: true,
+  },
+  {
+    id: "dari",
+    subject: "دری",
+    name: "معلم دری",
+    intro: "خواندن، نوشتن، گرامر و ادبیات.",
+    color: "#B91C1C",
+    sign: "الف",
+    topics: ["اسم و فعل", "نوشتن یک انشا", "یک شعر از مولانا"],
+    visuals: [],
+    ready: true,
+  },
+  {
+    id: "pashto",
+    subject: "پشتو",
+    name: "د پښتو ښوونکی",
+    intro: "ډېر ژر",
+    color: "#7C3AED",
+    sign: "ښ",
+    topics: [],
+    visuals: [],
+    ready: false,
+  },
 ];
 
 export function teacherById(id: string | null | undefined): Teacher | null {

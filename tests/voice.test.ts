@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { canUseLibrary, checkLogin, sessionFor, userFromSession } from "@/lib/auth";
 import { parseBoard } from "@/lib/board/parse";
+import { voiceTeacherPrompt } from "@/lib/prompts/voice-teacher";
+import { TEACHERS, teacherById } from "@/lib/teachers";
+import { parseVisual } from "@/lib/visuals/parse";
+import type { VisualKind } from "@/lib/visuals/types";
+import { levelsOf, mouth, readingTime } from "@/lib/voice/mouth";
 import { boardRaw, soundsLikeEcho, speakable, TeacherStream } from "@/lib/voice/stream";
 
 /** Feeds text in small random-ish pieces, like a network stream. */
@@ -121,5 +126,70 @@ describe("board lines in the forms models really write", () => {
   it("does not repeat math the teacher already wrote", () => {
     const r = run('@board {"math": "x=2"}\nجواب $x=2$ است.');
     expect(r.board).toEqual(['{"math": "x=2"}']);
+  });
+});
+
+describe("3D visuals in a lesson", () => {
+  it("reads an @show line, never speaks it, and works when it arrives in pieces", () => {
+    const text = `@show globe {"title": "افغانستان", "focus": {"lat": 34, "lon": 66}, "zoom": 3}\nکابل را پیدا کن.\n`;
+    const parser = new TeacherStream();
+    const speech: string[] = [];
+    let show: { kind: string; json: string } | undefined;
+    for (const piece of text.match(/[\s\S]{1,7}/g)!) {
+      const c = parser.push(piece);
+      speech.push(...c.speech);
+      show = c.show ?? show;
+    }
+    speech.push(...parser.flush().speech);
+    expect(speech).toEqual(["کابل را پیدا کن."]);
+    expect(show?.kind).toBe("globe");
+    expect(parseVisual("globe", show!.json)).toMatchObject({ kind: "globe", title: "افغانستان", zoom: 3 });
+  });
+
+  it("every example in the teachers' instructions is a visual the app can open", () => {
+    for (const teacher of TEACHERS.filter((t) => t.ready)) {
+      const examples = [...voiceTeacherPrompt(teacher).matchAll(/^\s*@show (\w+) (\{.*?\})(?: {3}\(|$)/gm)];
+      expect(examples.map((e) => e[1])).toEqual(teacher.visuals);
+      for (const [, kind, json] of examples) expect(parseVisual(kind as VisualKind, json), kind).not.toBeNull();
+    }
+  });
+
+  it("only ready teachers can be opened, and each has topics to start with", () => {
+    expect(teacherById("cheragh")?.topics.length).toBe(3);
+    expect(teacherById("pashto")).toBeNull();
+    expect(new Set(TEACHERS.map((t) => t.id)).size).toBe(TEACHERS.length);
+    for (const t of TEACHERS.filter((x) => x.ready)) expect(t.topics).toHaveLength(3);
+  });
+});
+
+describe("the 3D teacher's mouth", () => {
+  it("is closed when silent, and opens more for vowels than between words", () => {
+    mouth.stop();
+    expect(mouth.level()).toBe(0);
+    mouth.followText("ااااا     ");
+    const start = performance.now();
+    expect(mouth.level(start + 100)).toBeGreaterThan(0.4);
+    expect(mouth.level(start + 68 * 7)).toBeLessThan(0.1);
+    mouth.stop();
+    expect(mouth.level()).toBe(0);
+  });
+
+  it("follows the loudness of a real recording", () => {
+    const rate = 1000;
+    const sound = Float32Array.from({ length: 1000 }, (_, i) => (i < 500 ? 0 : 0.5 * Math.sin(i)));
+    const levels = levelsOf(sound, rate);
+    expect(levels[3]).toBe(0);
+    expect(levels.at(-3)).toBeGreaterThan(0.8);
+    let time = 0;
+    mouth.followSound(levels, () => time);
+    expect(mouth.level()).toBe(0);
+    time = 0.8;
+    expect(mouth.level()).toBeGreaterThan(0.8);
+    mouth.stop();
+  });
+
+  it("gives longer sentences more time to read", () => {
+    expect(readingTime("سلام")).toBeLessThan(readingTime("سلام! امروز درباره معادله درجه دوم یاد می‌گیریم."));
+    expect(readingTime("ا".repeat(2000))).toBe(9000);
   });
 });

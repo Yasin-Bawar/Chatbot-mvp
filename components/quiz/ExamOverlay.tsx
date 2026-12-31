@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { AnimatePresence, motion } from "motion/react";
 import { Check, Clock3, Flame, RotateCcw, Send, Target, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -474,7 +475,7 @@ function Results({
       <div className="mt-7 grid w-full gap-3">
         {canSend && result ? (
           <button type="button" onClick={onSend} className="exam-btn exam-btn-primary w-full">
-            <Send className="size-5" /> برگشت به همای سعادت (۲) و فرستادن نتیجه
+            <Send className="size-5" /> برگشت به {BRAND.name} و فرستادن نتیجه
           </button>
         ) : (
           <button type="button" onClick={onClose} className="exam-btn exam-btn-primary w-full">

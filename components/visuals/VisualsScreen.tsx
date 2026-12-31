@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { motion } from "motion/react";
 import {
   Activity,
@@ -69,7 +70,7 @@ type Entry = { item: GalleryItem; spec: VisualSpec };
 
 /**
  * The «نمایش‌ها» page: every 3D visual and experiment, grouped by subject.
- * They open full screen right here, without asking Homa (no AI credit used).
+ * They open full screen right here, without asking the teacher (no AI credit used).
  */
 export function VisualsScreen() {
   const [subject, setSubject] = useState<GallerySubject | "all">("all");
@@ -109,7 +110,7 @@ export function VisualsScreen() {
           نمایش‌ها
         </h1>
         <p className="mt-2 text-sm leading-7 text-muted">
-          همه کره‌ها، مدل‌های سه‌بعدی و آزمایش‌ها در یک جا. مستقیم باز می‌شوند، بدون پرسیدن از همای سعادت (۲).
+          همه کره‌ها، مدل‌های سه‌بعدی و آزمایش‌ها در یک جا. مستقیم باز می‌شوند، بدون پرسیدن از {BRAND.name}.
         </p>
 
         <div className="mt-5 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -181,7 +182,7 @@ export function VisualsScreen() {
                             {iconOf(e.item)}
                           </span>
                           <span className="min-w-0">
-                            <span className="block truncate text-[14.5px] font-bold text-ink">{e.item.title}</span>
+                            <span className="line-clamp-2 text-[14px] font-bold leading-6 text-ink">{e.item.title}</span>
                             {e.item.kind !== "molecule" && <span className="gallery-hint">{e.item.hint}</span>}
                           </span>
                         </motion.button>

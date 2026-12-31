@@ -1,3 +1,5 @@
+import { BRAND } from "@/lib/brand";
+
 /**
  * Models offered in the model picker. The most capable (and most expensive)
  * one is Claude Sonnet 4.6; the server only ever uses models from this list.
@@ -5,14 +7,14 @@
 export const MODELS = [
   {
     id: "claude-sonnet-4-6",
-    label: "همای سعادت (۲) پیشرفته",
+    label: `${BRAND.name} پیشرفته`,
     hint: "بهترین کیفیت برای درس‌ها",
     defaultEffort: "medium",
     webSearchTool: "web_search_20260209",
   },
   {
     id: "claude-haiku-5-5",
-    label: "همای سعادت (۲) سبک",
+    label: `${BRAND.name} سبک`,
     hint: "خیلی سریع و ارزان برای سوال‌های ساده",
     defaultEffort: "low",
     webSearchTool: "web_search_20250305",

@@ -1,5 +1,6 @@
 "use client";
 
+import { BRAND } from "@/lib/brand";
 import { AnimatePresence, motion } from "motion/react";
 import { CloudUpload, Database, FileStack, HardDrive, Library, Search } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
@@ -104,7 +105,7 @@ export function LibraryScreen() {
               کتابخانه
             </h1>
             <p className="mt-2 max-w-xl text-[14.5px] leading-7 text-ink-2">
-              کتاب‌های درسی مکتب را اضافه کنید. همای سعادت (۲) متن کامل همه صفحات را می‌خواند، به حافظه می‌سپارد و از روی همین کتاب‌ها درس
+              کتاب‌های درسی مکتب را اضافه کنید. {BRAND.name} متن کامل همه صفحات را می‌خواند، به حافظه می‌سپارد و از روی همین کتاب‌ها درس
               می‌دهد.
             </p>
           </div>

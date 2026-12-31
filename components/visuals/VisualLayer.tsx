@@ -39,6 +39,30 @@ export function visualTitle(spec: VisualSpec): string {
   return spec.title;
 }
 
+/** The interactive picture itself; fills its box. */
+function VisualPicture({ spec }: { spec: VisualSpec }) {
+  if (spec.kind === "globe") return <Globe spec={spec} />;
+  if (spec.kind === "molecule") return <Molecule spec={spec} />;
+  if (spec.kind === "anatomy") return <Anatomy spec={spec} />;
+  return <Sim spec={spec} accent={visualTheme(spec).accent} />;
+}
+
+/** A visual inside another screen (the stage of a voice lesson). */
+export function VisualBody({ spec }: { spec: VisualSpec }) {
+  const theme = visualTheme(spec);
+  return (
+    <div
+      className="visual-inline"
+      data-theme={theme.dark ? "dark" : "light"}
+      style={{ "--accent": theme.accent, "--accent-soft": theme.accentSoft } as React.CSSProperties}
+    >
+      <div className="visual-body">
+        <VisualPicture spec={spec} />
+      </div>
+    </div>
+  );
+}
+
 /** The full-screen layer of a visual (shared by the chat cards and the «نمایش‌ها» page). */
 export function VisualLayer({ spec, open, onClose }: { spec: VisualSpec | null; open: boolean; onClose: () => void }) {
   useEffect(() => {
@@ -94,15 +118,7 @@ function Overlay({ spec, onClose }: { spec: VisualSpec; onClose: () => void }) {
         animate={{ scale: 1, y: 0 }}
         transition={{ type: "spring", stiffness: 260, damping: 28 }}
       >
-        {spec.kind === "globe" ? (
-          <Globe spec={spec} />
-        ) : spec.kind === "molecule" ? (
-          <Molecule spec={spec} />
-        ) : spec.kind === "anatomy" ? (
-          <Anatomy spec={spec} />
-        ) : (
-          <Sim spec={spec} accent={theme.accent} />
-        )}
+        <VisualPicture spec={spec} />
       </motion.div>
       {info.note && <Note text={info.note} />}
     </motion.div>
