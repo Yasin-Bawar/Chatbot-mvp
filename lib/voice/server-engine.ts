@@ -180,11 +180,12 @@ export function serverListener(teacherTalking: () => boolean): ServerListener {
           audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
         });
       } catch {
-        l.onError("اجازه استفاده از میکروفون داده نشد.");
+        l.onError("اجازه استفاده از میکروفون داده نشد.", true);
         return;
       }
       const mime = RECORDING_TYPES.find((t) => typeof MediaRecorder !== "undefined" && MediaRecorder.isTypeSupported(t));
       ctx = new AudioContext();
+      void ctx.resume().catch(() => {}); // some browsers start it paused, and then hear nothing
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 1024;
       ctx.createMediaStreamSource(stream).connect(analyser);

@@ -214,13 +214,13 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
         history.current.push({ role: "assistant", text: liveRaw.current ?? "" });
         liveRaw.current = null;
         await queue;
-        if (turnId.current === id) set(engine.current?.canListen && micOnRef.current ? "listening" : "idle");
+        if (turnId.current === id) set("listening"); // the lesson goes on until «پایان درس», also with the microphone off
       } catch (err) {
         if (turnId.current !== id) return;
         console.error(err);
         liveRaw.current = null;
         setError((err as { userMessage?: string }).userMessage ?? "جواب نرسید. انترنت را بررسی کنید و دوباره بگویید.");
-        set(engine.current?.canListen && micOnRef.current ? "listening" : "idle");
+        set("listening"); // the lesson goes on until «پایان درس», also with the microphone off
       }
     },
     [teacher.id, point],
@@ -272,8 +272,12 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     onSpeechStart: heardStart,
     onPartial: heardPartial,
     onFinal: heardFinal,
-    onError: (m) => {
+    onError: (m, blocked) => {
       setError(m);
+      if (blocked) {
+        setMicOn(false);
+        micOnRef.current = false;
+      }
       setShowKeyboard(true);
     },
   });
@@ -286,6 +290,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     setVisual(null);
     setLines([]);
     history.current = [];
+    setMicOn(true); // every lesson starts with the microphone on
+    micOnRef.current = true;
     set("connecting");
     const opening = ++turnId.current;
     try {
@@ -297,9 +303,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
       engine.current = e;
       setEngineInfo({ kind: e.kind, canListen: e.canListen, canSpeak: e.canSpeak });
       if (!e.canListen) setShowKeyboard(true);
-      if (e.canListen && micOnRef.current) {
-        await e.listen(listener());
-      }
+      if (e.canListen) await e.listen(listener());
       const name = studentName?.trim();
       if (turnId.current !== opening) return; // left while connecting
       if (topic) setLines((l) => [...l, { role: "student", text: topic }]);
@@ -333,7 +337,6 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     if (!e?.canListen) return;
     if (next) {
       await e.listen(listener());
-      if (statusRef.current === "idle") set("listening");
     } else {
       e.stopListening();
       setPartial("");

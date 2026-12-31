@@ -19,7 +19,8 @@ export interface Listener {
   onSpeechStart?: () => void;
   onPartial: (text: string) => void;
   onFinal: (text: string) => void;
-  onError: (message: string) => void;
+  /** `blocked`: the browser may not use the microphone. */
+  onError: (message: string, blocked?: boolean) => void;
 }
 
 export interface VoiceEngine {
@@ -154,7 +155,7 @@ async function browserEngine(): Promise<VoiceEngine> {
         rec.onerror = (e) => {
           if (e.error === "not-allowed" || e.error === "service-not-allowed") {
             active = false;
-            l.onError("اجازه استفاده از میکروفون داده نشد.");
+            l.onError("اجازه استفاده از میکروفون داده نشد.", true);
           } else if (e.error === "network") {
             l.onError("شناختن صدا به انترنت نیاز دارد.");
           }
