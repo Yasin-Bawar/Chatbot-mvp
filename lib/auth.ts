@@ -34,7 +34,8 @@ function accounts(env: Env): Account[] {
     username: "student",
     password: env.STUDENT_PASSWORD?.trim() || "12345678",
     name: "شاگرد",
-    dailyLimit: 20,
+    // No limit while testing; STUDENT_DAILY_LIMIT=20 brings one back.
+    dailyLimit: Number(env.STUDENT_DAILY_LIMIT) > 0 ? Number(env.STUDENT_DAILY_LIMIT) : null,
     managesBooks: false,
   };
   const owner = env.ADMIN_PASSWORD?.trim();

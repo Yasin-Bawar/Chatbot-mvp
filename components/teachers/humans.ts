@@ -655,6 +655,9 @@ export function createHuman(id: HumanId, color: string, chest: string): Characte
 
   /* ---- arms ---- */
   const sleeve = L.vest ? cloth : accent;
+  // A lighter palm and fingernails show which side of the hand you see.
+  const palmSkin = mat(`#${new THREE.Color(L.skin).lerp(new THREE.Color("#ffc4b0"), 0.55).getHexString()}`, "skin");
+  const nail = mat("#ffe3d6", "hard");
   const arm = (s: 1 | -1): Arm => {
     const [a, b] = L.arm;
     const thick = L.style === "natural" ? 0.072 : style === "toy" ? 0.092 : 0.083;
@@ -672,12 +675,13 @@ export function createHuman(id: HumanId, color: string, chest: string): Characte
     limb(elbow, b * 0.94, thick * 0.94, thick * (L.dress ? 0.95 : 0.86), sleeve);
     const hand = new THREE.Group();
     hand.position.y = -b;
-    hand.scale.setScalar(L.hand);
+    hand.scale.setScalar(L.hand * 1.18);
     elbow.add(hand);
     add(hand, new THREE.TorusGeometry((thick * 0.8) / L.hand, 0.013, n(8), n(24)), L.vest ? mat(shade(L.cloth ?? color, 0.86)) : mat(shade(color, 0.72)), 0, 0.02, 0).rotation.x = PI / 2;
     add(hand, pill(0.032, 0.05), skin, 0, -0.005, 0);
     const palm = add(hand, ball(0.068), skin, 0, -0.075, 0);
-    palm.scale.set(0.95, 1.12, 0.55);
+    palm.scale.set(0.95, 1.12, 0.5);
+    add(hand, ball(0.055), palmSkin, 0, -0.078, -0.016).scale.set(0.92, 1.12, 0.45);
     // The palm faces −z while the arm hangs, with the thumb towards the body.
     const fingers = [0.062, 0.076, 0.07, 0.05].map((long, i) => {
       const joint = new THREE.Group();
@@ -689,6 +693,7 @@ export function createHuman(id: HumanId, color: string, chest: string): Characte
       joint.add(tip);
       add(joint, pill(0.0165, long * 0.62), skin, 0, -long * 0.31, 0);
       add(tip, pill(0.0155, long * 0.5), skin, 0, -long * 0.25, 0);
+      add(tip, ball(0.0105), nail, 0, -long * 0.46, 0.0115).scale.set(0.95, 1.25, 0.5);
       return joint;
     });
     const thumb = add(hand, pill(0.0195, 0.052), skin, -s * 0.07, -0.08, -0.016);
@@ -727,9 +732,8 @@ export function createHuman(id: HumanId, color: string, chest: string): Characte
   }
 
   const toy = style === "toy";
-  const listen: Pose = toy ? { out: 1.5, fwd: 0.25, bend: 0.1, side: 1.5, twist: 2.9, curl: 0.35 } : { out: 1.12, fwd: 0.3, bend: 0.1, side: 2.2, twist: 2.9, curl: 0.35 };
   const think: Pose = toy ? { out: 0.35, fwd: 1.15, bend: 1.2, side: -0.5, twist: 2.5, curl: 0.75 } : { out: 0.16, fwd: 0.72, bend: 2.0, side: -0.42, twist: 2.5, curl: 0.75 };
-  const step = animate({ root, body, neck, shadow, right, left, pointer, rest: L.dress ? 0.17 : 0.14, reach: { listen, think } });
+  const step = animate({ root, body, neck, shadow, right, left, pointer, rest: L.dress ? 0.17 : 0.14, think });
 
   return {
     root,

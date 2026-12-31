@@ -105,7 +105,7 @@ The name, its Latin form and the tagline are in `lib/brand.ts`; changing them th
 
 ### Password
 
-The whole site needs a login at `/login`. There are no roles: **everyone is a student** and uses the username `student`. Set `STUDENT_PASSWORD` in Vercel (the one in `lib/auth.ts` is only a fallback, and public). Each device that logs in gets its own **20 AI questions a day** (chat and voice together, counted from midnight Kabul time). Students can use the library's books in a chat, but cannot open the library page or change books.
+The whole site needs a login at `/login`. There are no roles: **everyone is a student** and uses the username `student`. Set `STUDENT_PASSWORD` in Vercel (the one in `lib/auth.ts` is only a fallback, and public). There is no daily limit while testing; `STUDENT_DAILY_LIMIT=20` gives each device that logs in 20 AI questions a day (chat and voice together, counted from midnight Kabul time). Students can use the library's books in a chat, but cannot open the library page or change books.
 
 To add books, set `ADMIN_PASSWORD` in Vercel and log in as `admin`; without it that login does not exist.
 

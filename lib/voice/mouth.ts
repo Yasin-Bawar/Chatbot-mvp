@@ -36,6 +36,15 @@ export const mouth = {
     source = null;
   },
   isOpen: () => source !== null,
+  /** How much of the sentence has been spoken (0–1); null while silent. */
+  progress(now = performance.now()): number | null {
+    if (!source) return null;
+    const done =
+      source.kind === "sound"
+        ? source.time() / Math.max(STEP_S, source.levels.length * STEP_S)
+        : (source.from + (now - source.startedAt) / MS_PER_LETTER) / Math.max(1, source.text.length);
+    return Math.min(1, Math.max(0, done));
+  },
   level(now = performance.now()): number {
     if (!source) return 0;
     if (source.kind === "sound") return source.levels[Math.floor(source.time() / STEP_S)] ?? 0;

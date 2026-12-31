@@ -66,9 +66,10 @@ describe("login", () => {
   const env = { AUTH_SECRET: "test-secret", STUDENT_PASSWORD: "stu-pass" };
   const owner = { ...env, ADMIN_PASSWORD: "own-pass" };
 
-  it("everyone is a student, with a daily limit and no library", () => {
+  it("everyone is a student, without a limit by default and without the library", () => {
     const student = checkLogin(" Student ", "stu-pass", env);
-    expect(student).toMatchObject({ username: "student", dailyLimit: 20 });
+    expect(student).toMatchObject({ username: "student", dailyLimit: null });
+    expect(checkLogin("student", "stu-pass", { ...env, STUDENT_DAILY_LIMIT: "20" })?.dailyLimit).toBe(20);
     expect(canUseLibrary(student)).toBe(false);
     expect(checkLogin("student", "wrong", env)).toBeNull();
     expect(checkLogin("teacher", "12345678", env)).toBeNull();

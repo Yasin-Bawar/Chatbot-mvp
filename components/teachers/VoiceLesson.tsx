@@ -1,7 +1,7 @@
 "use client";
 
 import { BRAND } from "@/lib/brand";
-import { ArrowRight, Keyboard, LoaderCircle, MessagesSquare, Mic, MicOff, PhoneOff, Send, Undo2 } from "lucide-react";
+import { ArrowRight, Keyboard, LoaderCircle, Mic, MicOff, PhoneOff, Send, Undo2 } from "lucide-react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
@@ -9,6 +9,7 @@ import { parseBoard } from "@/lib/board/parse";
 import { stepDuration, writeDuration } from "@/lib/board/timing";
 import { useChatStore } from "@/lib/chat/store";
 import { castById } from "@/lib/cast";
+import { Caption } from "./Caption";
 import { CastButton, useCast } from "./CastPicker";
 import type { Teacher } from "@/lib/teachers";
 import { createVoiceEngine, type Listener, type VoiceEngine } from "@/lib/voice/engines";
@@ -41,7 +42,7 @@ const TeacherAvatar = dynamic(() => import("./TeacherAvatar"), {
  */
 
 type Status = "idle" | "connecting" | "listening" | "thinking" | "speaking";
-type Line = { role: "student" | "teacher"; text: string; cut?: boolean };
+type Line = { role: "student" | "teacher"; text: string };
 type Turn = { role: "user" | "assistant"; text: string };
 
 const STATUS_TEXT: Record<Status, string> = {
@@ -92,8 +93,6 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
   const [showKeyboard, setShowKeyboard] = useState(false);
-  /** The whole conversation, above the caption. */
-  const [showAll, setShowAll] = useState(false);
 
   const engine = useRef<VoiceEngine | null>(null);
   const history = useRef<Turn[]>([]);
@@ -105,7 +104,6 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const heard = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const interruptedRef = useRef(false);
-  const captions = useRef<HTMLDivElement>(null);
   const boardBox = useRef<HTMLDivElement>(null);
   const pointTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const upright = useUpright();
@@ -115,11 +113,6 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     statusRef.current = s;
     setStatus(s);
   };
-
-  useEffect(() => {
-    const el = captions.current;
-    el?.scrollTo({ top: el.scrollHeight, behavior: "smooth" });
-  }, [lines, showAll]);
 
   /** The teacher turns to the board and points at it for a while. */
   const point = useCallback((seconds: number) => {
@@ -138,10 +131,6 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
       history.current.push({ role: "assistant", text: `${liveRaw.current}\n[the student interrupted here]` });
       liveRaw.current = null;
     }
-    setLines((l) => {
-      const last = l[l.length - 1];
-      return last?.role === "teacher" ? [...l.slice(0, -1), { ...last, cut: true }] : l;
-    });
     interruptedRef.current = true;
     set("listening");
   }, []);
@@ -388,11 +377,13 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
 
   const newest = visibleLines.at(-1);
   const sentence = newest?.role === "teacher" ? (newest.text.split(/(?<=[.!?؟…۔])\s+/).at(-1) ?? "") : "";
-  const caption = partial
-    ? { key: "partial", text: partial, student: true }
-    : newest
-      ? { key: `${visibleLines.length}-${sentence}`, text: sentence || newest.text, student: newest.role === "student" }
-      : { key: "hello", text: live ? "سلام! یک لحظه…" : `سلام${studentName ? ` ${studentName}` : ""}! ${teacher.intro}`, student: false };
+  const caption: { key: string; text: string; tone: "teacher" | "student" | "error"; loop?: boolean } = error
+    ? { key: error, text: error, tone: "error", loop: true }
+    : partial
+      ? { key: "partial", text: partial, tone: "student" }
+      : newest
+        ? { key: `${visibleLines.length}-${sentence}`, text: sentence || newest.text, tone: newest.role }
+        : { key: "hello", text: live ? "سلام! یک لحظه…" : `سلام${studentName ? ` ${studentName}` : ""}! ${teacher.intro}`, tone: "teacher", loop: true };
 
   return (
     <div className="lesson" style={{ "--teacher": teacher.color } as React.CSSProperties}>
@@ -417,14 +408,14 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
         {engineInfo && (
           <span
             className="lesson-chip"
-            title={engineInfo.kind === "server" ? "ElevenLabs" : engineInfo.kind === "azure" ? "صدای Azure" : "صدای خود مرورگر"}
+            title={!engineInfo.canSpeak ? "این مرورگر صدای فارسی ندارد. برای صدا: Microsoft Edge" : engineInfo.kind === "server" ? "ElevenLabs" : engineInfo.kind === "azure" ? "صدای Azure" : "صدای خود مرورگر"}
           >
             {!engineInfo.canSpeak ? "بدون صدا" : engineInfo.kind === "browser" ? "صدای مرورگر" : "صدای طبیعی"}
           </span>
         )}
       </div>
 
-      <div className="lesson-layout" data-typing={showKeyboard && live}>
+      <div className="lesson-layout">
         <div className="lesson-stage">
           {/* The board, or a 3D visual in its place */}
           <div className="lesson-board board-root not-prose">
@@ -482,34 +473,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
 
         {/* Like the captions of a film: only what is being said now, over the classroom. */}
         <div className="lesson-panel">
-          {showAll && (
-            <div ref={captions} className="lesson-captions" id="lesson-history">
-              {visibleLines.map((l, i) => (
-                <div key={i} className={cn("lesson-line", l.role === "student" ? "lesson-student" : "lesson-teacher")}>
-                  {l.text}
-                  {l.cut && <span className="lesson-cut"> — قطع شد</span>}
-                </div>
-              ))}
-            </div>
-          )}
-
-          <div className="lesson-bar">
-            <div className="lesson-now">
-              {error ? (
-                <p role="alert" className="lesson-error">
-                  {error}
-                </p>
-              ) : (
-                <p key={caption.key} className={cn("lesson-caption", caption.student && "lesson-caption-student")}>
-                  {caption.text}
-                </p>
-              )}
-              {!error && live && engineInfo && !(engineInfo.canSpeak && engineInfo.canListen) && (
-                <p className="lesson-hint">
-                  {engineInfo.canSpeak ? "این مرورگر صدای شما را نمی‌شنود؛ سوال را بنویسید." : "این مرورگر صدای فارسی ندارد. برای صدا: Microsoft Edge"}
-                </p>
-              )}
-            </div>
+          <div className="lesson-bar" data-typing={showKeyboard && live}>
+            <Caption key={caption.key} text={caption.text} tone={caption.tone} loop={caption.loop} />
 
             {showKeyboard && live && (
               <form onSubmit={submitTyped} className="lesson-type">
@@ -540,8 +505,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
                       {micOn ? <Mic className="size-5" /> : <MicOff className="size-5" />}
                     </button>
                   )}
-                  <button type="button" onClick={end} className="lesson-end">
-                    <PhoneOff className="size-5" /> پایان درس
+                  <button type="button" onClick={end} className="lesson-end" aria-label="پایان درس">
+                    <PhoneOff className="size-5" /> <span>پایان درس</span>
                   </button>
                   <button
                     type="button"
@@ -551,16 +516,6 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
                     aria-label="نوشتن سوال"
                   >
                     <Keyboard className="size-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setShowAll((s) => !s)}
-                    className={cn("lesson-btn", showAll && "lesson-btn-on")}
-                    aria-expanded={showAll}
-                    aria-controls="lesson-history"
-                    aria-label="همه گفتگو"
-                  >
-                    <MessagesSquare className="size-5" />
                   </button>
                 </>
               ) : (

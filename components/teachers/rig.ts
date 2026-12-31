@@ -72,8 +72,8 @@ export interface Rig {
   pointer: THREE.Object3D;
   /** How far the arms hang from the body. */
   rest?: number;
-  /** Turns the "hand to the ear / chin" poses to fit longer arms. */
-  reach?: { listen: Pose; think: Pose };
+  /** The "hand to the chin" pose, to fit longer arms. */
+  think?: Pose;
 }
 
 export interface Face {
@@ -83,7 +83,7 @@ export interface Face {
   mood: Mood;
 }
 
-export const restPose = (rest = 0.22): Pose => ({ out: rest, fwd: 0.05, bend: 0.3, side: 0, twist: 1.25, curl: 0.32 });
+export const restPose = (rest = 0.22): Pose => ({ out: rest, fwd: 0.05, bend: 0.3, side: 0, twist: 0.5, curl: 0.16 });
 
 /** Moves the body; returns what the face should show. */
 export function animate(rig: Rig): (f: Frame) => Face {
@@ -154,11 +154,11 @@ export function animate(rig: Rig): (f: Frame) => Face {
     let r = restPose(rig.rest);
     let l = restPose(rig.rest);
     if (talk) {
-      r = { out: 0.42 + a * 0.14 * move, fwd: 0.35 + b * 0.1 * move, bend: 1.45 + a * 0.3 * move, side: 0.35, twist: 2.35, curl: 0.22 };
-      l = { out: 0.38 + b * 0.14 * move, fwd: 0.3 - a * 0.1 * move, bend: 1.3 + b * 0.35 * move, side: 0.3, twist: 2.35, curl: 0.22 };
+      // Forearms open to the sides, palms to the student: the way teachers explain.
+      r = { out: 0.3 + a * 0.08 * move, fwd: 0.22, bend: 0.3 + b * 0.12 * move, side: 1.62 + a * 0.26 * move, twist: 2.9, curl: 0.14 + (b + 1) * 0.08 };
+      l = { out: 0.3 + b * 0.08 * move, fwd: 0.22, bend: 0.3 - a * 0.12 * move, side: 1.5 + b * 0.3 * move, twist: 2.9, curl: 0.14 + (a + 1) * 0.08 };
     }
-    if (mood === "listening") l = rig.reach?.listen ?? { out: 1.22, fwd: 0.2, bend: 0.1, side: 2.12, twist: 2.9, curl: 0.35 };
-    if (mood === "thinking") r = rig.reach?.think ?? { out: 0.3, fwd: 0.95, bend: 1.75, side: -0.55, twist: 2.5, curl: 0.75 };
+    if (mood === "thinking") r = rig.think ?? { out: 0.3, fwd: 0.95, bend: 1.75, side: -0.55, twist: 2.5, curl: 0.75 };
     if (mood === "hello") r = { out: 2.05, fwd: 0.12, bend: 0, side: 0.42 + Math.sin(t * 8) * 0.34 * move, twist: Math.PI, curl: 0.06 };
     if (mood === "happy") {
       r = { out: 2.35, fwd: 0.1, bend: 0, side: 0.25 + a * 0.15, twist: Math.PI, curl: 0.06 };
