@@ -28,11 +28,22 @@ function reasonOf(err: InstanceType<typeof Anthropic.APIError>): string {
   return `${err.status} ${body?.error?.message ?? ""}`.trim().slice(0, 140);
 }
 
+/** What was pasted as the key, in words; never any part of the key itself. */
+export function keyKind(key: string): string {
+  if (key.startsWith("sk-ant-api")) return "looks like an API key";
+  if (key.startsWith("sk-ant-oat")) return "a Claude login token (sk-ant-oat), not an API key";
+  if (key.startsWith("sk-ant-admin")) return "an Admin key (sk-ant-admin), not an API key";
+  if (/^(k?-?ant-)?api\d\d-|^k?-?ant-/.test(key)) return "an API key whose first letters are missing (it must start with sk-ant-api)";
+  if (key.includes("sk-ant-api")) return "has extra text before sk-ant-api";
+  if (/^sk-/.test(key)) return "a key of another company (starts with sk-, but not sk-ant-)";
+  return "not an Anthropic key (it must start with sk-ant-api)";
+}
+
 /** For /api/speech/check: is the key there, does it look right, and does Anthropic accept it? */
 export async function checkAI(model: string): Promise<Record<string, string>> {
   const key = apiKey();
   if (!key) return { ai: "FAILED: ANTHROPIC_API_KEY is not set" };
-  const ai_key = `${key.startsWith("sk-ant-api") ? "looks like an API key" : "does NOT start with sk-ant-api"}, ${key.length} characters`;
+  const ai_key = `${keyKind(key)}, ${key.length} characters`;
   try {
     await getAnthropic().messages.create({ model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] });
     return { ai: "OK", ai_key };
