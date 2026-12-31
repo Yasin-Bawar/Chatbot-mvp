@@ -11,7 +11,7 @@
  */
 
 import type { Listener } from "./engines";
-import { loudness, mouth } from "./mouth";
+import { loudness, mouth, readingTime } from "./mouth";
 
 /* ---------- audio playback ---------- */
 
@@ -59,79 +59,104 @@ export interface ServerSpeaker {
 export function serverSpeaker(man: () => boolean): ServerSpeaker {
   const audio = (player ??= new Audio());
   const cache = new Map<string, Promise<string | null>>();
-  const controllers = new Set<AbortController>();
+  let controller = new AbortController();
+  /** Voices are made one after another: the service allows only a few at the same time. */
+  let line: Promise<unknown> = Promise.resolve();
   let epoch = 0;
   let speaking = false;
   let finish: (() => void) | null = null;
+  let reason = "";
   let error = "";
+
+  const make = async (text: string, signal: AbortSignal): Promise<string | null> => {
+    // Two tries, for a short break in the internet.
+    for (let i = 0; i < 2 && !signal.aborted; i++) {
+      try {
+        const r = await fetch("/api/speech/tts", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, man: man() }),
+          signal,
+        });
+        if (r.ok) return URL.createObjectURL(await r.blob());
+        reason = ((await r.json().catch(() => null)) as { error?: string } | null)?.error ?? "صدای معلم ساخته نشد.";
+      } catch {
+        reason = "صدای معلم نرسید. انترنت را بررسی کنید.";
+      }
+    }
+    return null;
+  };
 
   const load = (text: string) => {
     let p = cache.get(text);
     if (!p) {
-      const c = new AbortController();
-      controllers.add(c);
-      p = fetch("/api/speech/tts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text, man: man() }),
-        signal: c.signal,
-      })
-        .then(async (r) => {
-          if (!r.ok) {
-            const body = (await r.json().catch(() => null)) as { error?: string } | null;
-            error = body?.error ?? "صدای معلم ساخته نشد.";
-            return null;
-          }
-          error = "";
-          return URL.createObjectURL(await r.blob());
-        })
-        .catch(() => null)
-        .finally(() => controllers.delete(c));
+      const { signal } = controller;
+      p = line.then(() => make(text, signal));
+      line = p;
       cache.set(text, p);
     }
     return p;
   };
+
+  /** Plays the recording; false when the browser could not. */
+  const play = (text: string, url: string) =>
+    new Promise<boolean>((resolve) => {
+      speaking = true;
+      const end = (played: boolean) => {
+        if (finish !== stop) return;
+        finish = null;
+        speaking = false;
+        audio.onended = null;
+        audio.onerror = null;
+        mouth.stop();
+        URL.revokeObjectURL(url);
+        resolve(played);
+      };
+      const stop = () => end(true);
+      finish = stop;
+      audio.onended = stop;
+      audio.onerror = () => end(false);
+      audio.src = url;
+      audio.onplaying = () => {
+        if (finish !== stop) return;
+        mouth.followText(text);
+        // Switch to the real loudness of this recording as soon as it is measured.
+        void loudness(url).then((l) => l && finish === stop && mouth.followSound(l, () => audio.currentTime));
+      };
+      audio.play().catch(() => end(false));
+    });
+
+  /** Without a voice, the sentence stays on screen for as long as it takes to read. */
+  const showSilently = (text: string) =>
+    new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        finish = null;
+        mouth.stop();
+        resolve();
+      };
+      const timer = setTimeout(done, readingTime(text));
+      finish = done;
+      mouth.followText(text);
+    });
 
   return {
     prefetch: (text) => void load(text),
     async speak(text) {
       const mine = epoch;
       const url = await load(text);
+      if (mine !== epoch) return; // interrupted meanwhile
       cache.delete(text);
-      if (!url) return;
-      if (mine !== epoch) {
-        URL.revokeObjectURL(url);
-        return;
-      }
-      await new Promise<void>((resolve) => {
-        speaking = true;
-        const done = () => {
-          if (finish !== done) return;
-          finish = null;
-          speaking = false;
-          audio.onended = null;
-          audio.onerror = null;
-          mouth.stop();
-          URL.revokeObjectURL(url);
-          resolve();
-        };
-        finish = done;
-        audio.onended = done;
-        audio.onerror = done;
-        audio.src = url;
-        audio.onplaying = () => {
-          if (finish !== done) return;
-          mouth.followText(text);
-          // Switch to the real loudness of this recording as soon as it is measured.
-          void loudness(url).then((l) => l && finish === done && mouth.followSound(l, () => audio.currentTime));
-        };
-        audio.play().catch(done);
-      });
+      error = url ? "" : reason;
+      if (url && (await play(text, url))) return;
+      if (mine !== epoch) return;
+      if (url) error = "مرورگر صدا را پخش نکرد.";
+      await showSilently(text);
     },
     stopSpeaking() {
       epoch++;
-      controllers.forEach((c) => c.abort());
-      controllers.clear();
+      controller.abort();
+      controller = new AbortController();
       for (const p of cache.values()) void p.then((u) => u && URL.revokeObjectURL(u));
       cache.clear();
       audio.pause();

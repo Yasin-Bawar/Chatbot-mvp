@@ -47,8 +47,25 @@ function reason(status: number, body: string): string {
   return `${status}: ${String(msg).replace(/\s+/g, " ").slice(0, 180)}`;
 }
 
+const WAITS_MS = [400, 700, 1100, 1600, 2200];
+
+/**
+ * Calls the voice service, and waits for a free place when too many voices are
+ * being made at once (the smaller ElevenLabs plans allow only a few).
+ */
+async function whenFree(url: string, init: RequestInit): Promise<Response> {
+  for (let i = 0; ; i++) {
+    const res = await fetch(url, init);
+    if (res.status !== 429 || i === WAITS_MS.length) return res;
+    await res.body?.cancel().catch(() => {});
+    await new Promise((resolve) => setTimeout(resolve, WAITS_MS[i] + Math.random() * 200));
+    init.signal?.throwIfAborted();
+  }
+}
+
 /** A Dari hint for the usual ElevenLabs problems. */
 function hint(status: number, body: string): string {
+  if (status === 429) return "سرویس صدا همین حالا بسیار مصروف است. کمی بعد دوباره امتحان کنید.";
   if (/permission/i.test(body)) {
     const what = /speech_to_text/i.test(body)
       ? "Speech to Text"
@@ -81,7 +98,7 @@ export async function synthesize(text: string, { man, signal }: { man?: boolean;
   let last = "";
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
-    const res = await fetch(`${ELEVEN}/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
+    const res = await whenFree(`${ELEVEN}/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
       method: "POST",
       headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
       body: JSON.stringify({ text, model_id: model }),
@@ -119,7 +136,7 @@ async function elevenSTT(audio: Blob, filename: string, signal?: AbortSignal): P
     form.append("model_id", a.model);
     form.append("tag_audio_events", "false");
     if (a.lang) form.append("language_code", a.lang);
-    const res = await fetch(`${ELEVEN}/speech-to-text`, {
+    const res = await whenFree(`${ELEVEN}/speech-to-text`, {
       method: "POST",
       headers: { "xi-api-key": env("ELEVENLABS_API_KEY") },
       body: form,
@@ -153,7 +170,7 @@ async function rawTranscript(audio: Blob, filename: string, signal?: AbortSignal
   form.append("model", env("GROQ_STT_MODEL") || "whisper-large-v3-turbo");
   form.append("language", "fa");
   form.append("response_format", "json");
-  const res = await fetch(`${GROQ}/audio/transcriptions`, {
+  const res = await whenFree(`${GROQ}/audio/transcriptions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env("GROQ_API_KEY")}` },
     body: form,

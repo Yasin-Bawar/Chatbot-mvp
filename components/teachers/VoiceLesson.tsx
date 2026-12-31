@@ -93,6 +93,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const [error, setError] = useState("");
   const [typed, setTyped] = useState("");
   const [showKeyboard, setShowKeyboard] = useState(false);
+  /** Why the last sentence was not spoken. It never hides the caption, which the student needs then. */
+  const [voiceError, setVoiceError] = useState("");
 
   const engine = useRef<VoiceEngine | null>(null);
   const history = useRef<Turn[]>([]);
@@ -182,8 +184,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
             set("speaking");
             setGlad(PRAISE.test(sentence));
             await engine.current?.speak(sentence);
-            const failed = engine.current?.speakError?.();
-            if (failed) setError(failed);
+            if (turnId.current === id) setVoiceError(engine.current?.speakError?.() ?? "");
           });
         }
       };
@@ -286,6 +287,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     if (statusRef.current !== "idle") return;
     unlockAudio(); // must happen inside the tap, before anything async (iPhones)
     setError("");
+    setVoiceError("");
     setBoard([]);
     setVisual(null);
     setLines([]);
@@ -408,13 +410,19 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
           </p>
         </div>
         <CastButton />
-        {engineInfo && (
+        {voiceError ? (
+          <button type="button" className="lesson-chip lesson-chip-bad" title={voiceError} onClick={() => setError(voiceError)}>
+            صدا قطع شد
+          </button>
+        ) : (
+          engineInfo && (
           <span
             className="lesson-chip"
             title={!engineInfo.canSpeak ? "این مرورگر صدای فارسی ندارد. برای صدا: Microsoft Edge" : engineInfo.kind === "server" ? "ElevenLabs" : engineInfo.kind === "azure" ? "صدای Azure" : "صدای خود مرورگر"}
           >
             {!engineInfo.canSpeak ? "بدون صدا" : engineInfo.kind === "browser" ? "صدای مرورگر" : "صدای طبیعی"}
           </span>
+          )
         )}
       </div>
 
