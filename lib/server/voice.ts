@@ -2,10 +2,13 @@
  * Server-side voice for the teachers. Keys stay on the server; the browser only
  * calls /api/speech/tts and /api/speech/stt.
  *
- * - Speaking: ElevenLabs (ELEVENLABS_API_KEY). Its v3 model speaks Persian.
- * - Listening: Groq Whisper (GROQ_API_KEY: free tier, fast, cheap), or
- *   ElevenLabs Scribe with the same ElevenLabs key.
+ * - Speaking: ElevenLabs (ELEVENLABS_API_KEY), sent on while it is still being made.
+ * - Listening: ElevenLabs Scribe, live from the browser with a one-time pass
+ *   (/api/speech/listen). Recordings are the second way, for when that fails:
+ *   Groq Whisper (GROQ_API_KEY) or Scribe.
  */
+
+import { onlyWords } from "@/lib/voice/turn";
 
 const ELEVEN = "https://api.elevenlabs.io/v1";
 const GROQ = "https://api.groq.com/openai/v1";
@@ -15,12 +18,17 @@ const env = (name: string) => process.env[name]?.trim() || "";
 export function voiceConfig() {
   const eleven = Boolean(env("ELEVENLABS_API_KEY"));
   const groq = Boolean(env("GROQ_API_KEY"));
+  const how = env("VOICE_LISTEN");
   return {
     speak: eleven ? ("elevenlabs" as const) : null,
+    // VOICE_LISTEN=record: send recordings instead of listening live.
+    live: eleven && how !== "browser" && how !== "record",
     // VOICE_LISTEN=browser: let the browser listen (Chrome/Edge, free), even with an ElevenLabs key.
-    listen: env("VOICE_LISTEN") === "browser" ? null : groq ? ("groq" as const) : eleven ? ("elevenlabs" as const) : null,
+    listen: how === "browser" ? null : groq ? ("groq" as const) : eleven ? ("elevenlabs" as const) : null,
   };
 }
+
+const NO_CREDIT = "اعتبار ElevenLabs تمام شده است.";
 
 export class VoiceError extends Error {
   constructor(
@@ -29,6 +37,54 @@ export class VoiceError extends Error {
   ) {
     super(message);
   }
+  /** Nothing can be spoken or heard with ElevenLabs until there are new credits. */
+  get noCredit(): boolean {
+    return this.message.startsWith(NO_CREDIT);
+  }
+}
+
+export interface Credits {
+  left: number;
+  limit: number;
+  /** When the plan gives new credits (ms), if known. */
+  renews: number | null;
+}
+
+/** Below this, not even one answer can be spoken. */
+const TOO_FEW = 60;
+let account: { credits: Credits | null; at: number } | null = null;
+/** When ElevenLabs last said that the credits are used up. */
+let emptyAt = 0;
+
+/** How many ElevenLabs credits are left; null when the key may not read the account. Remembered for a minute. */
+export async function credits(): Promise<Credits | null> {
+  const key = env("ELEVENLABS_API_KEY");
+  if (!key) return null;
+  if (account && Date.now() - account.at < 60_000) return account.credits;
+  const found = await fetch(`${ELEVEN}/user/subscription`, { headers: { "xi-api-key": key }, signal: AbortSignal.timeout(1500) })
+    .then(async (r) => {
+      if (!r.ok) return null;
+      const d = (await r.json()) as { character_count?: number; character_limit?: number; next_character_count_reset_unix?: number };
+      if (typeof d.character_count !== "number" || typeof d.character_limit !== "number") return null;
+      const renews = d.next_character_count_reset_unix ? d.next_character_count_reset_unix * 1000 : null;
+      return { left: Math.max(0, d.character_limit - d.character_count), limit: d.character_limit, renews };
+    })
+    .catch(() => null);
+  account = { credits: found, at: Date.now() };
+  return found;
+}
+
+/**
+ * What the voice can do right now. Without credits the lesson goes on with the
+ * browser's own listening and voice instead of failing at every sentence.
+ */
+export async function voiceNow() {
+  const config = voiceConfig();
+  if (!config.speak) return config;
+  const known = await credits();
+  const empty = known ? known.left < TOO_FEW : Date.now() - emptyAt < 3 * 60_000;
+  if (!empty) return config;
+  return { speak: null, live: false, listen: config.listen === "groq" ? config.listen : null, notice: NO_CREDIT };
 }
 
 /** ElevenLabs/Groq error body → a short readable reason (no secrets in it). */
@@ -65,6 +121,10 @@ async function whenFree(url: string, init: RequestInit): Promise<Response> {
 
 /** A Dari hint for the usual ElevenLabs problems. */
 function hint(status: number, body: string): string {
+  if (/quota|credits|insufficient/i.test(body)) {
+    emptyAt = Date.now();
+    return NO_CREDIT;
+  }
   if (status === 429) return "سرویس صدا همین حالا بسیار مصروف است. کمی بعد دوباره امتحان کنید.";
   if (/permission/i.test(body)) {
     const what = /speech_to_text/i.test(body)
@@ -78,7 +138,6 @@ function hint(status: number, body: string): string {
   if (/voice.*(not.*found|does not exist)|voice_not_found/i.test(body))
     return "صدای انتخاب‌شده پیدا نشد. ELEVENLABS_VOICE_ID را بررسی کنید.";
   if (status === 401) return "کلید ElevenLabs درست نیست.";
-  if (/quota|credits|insufficient/i.test(body)) return "اعتبار ElevenLabs تمام شده است.";
   if (/free.*(plan|tier)|upgrade|subscription/i.test(body)) return "این کار در پلان رایگان ElevenLabs از راه API ممکن نیست.";
   return "";
 }
@@ -87,21 +146,31 @@ function hint(status: number, body: string): string {
 const DEFAULT_VOICE = "EXAVITQu4vr4xnSDxMaL";
 const DEFAULT_MAN = "JBFqnCBsd6RMkjVDRZzb";
 
-/** Dari text → MP3 audio (a streaming response body). Tries the newest Persian-capable models in turn. */
+/** The language of a sentence, so a short one is not read as Arabic; undefined lets the voice decide. */
+export function voiceLanguage(text: string): string | undefined {
+  if (/[ټډړږښڼېۍ]/.test(text)) return "ps";
+  return /[\u0600-\u06ff]/.test(text) ? "fa" : undefined;
+}
+
+/**
+ * Dari text → MP3 audio (a streaming response body). Tries the newest
+ * Persian-capable models in turn. Measured on the live site: eleven_v4_turbo
+ * starts after 0.2 s; eleven_v3 made the whole sentence first, 1 to 2.6 s.
+ */
 export async function synthesize(text: string, { man, signal }: { man?: boolean; signal?: AbortSignal } = {}): Promise<Response> {
   const key = env("ELEVENLABS_API_KEY");
   if (!key) throw new VoiceError("صدای معلم تنظیم نشده است.", 503);
   // Change the voices with ELEVENLABS_VOICE_ID and ELEVENLABS_VOICE_ID_MAN.
   const standard = man ? DEFAULT_MAN : DEFAULT_VOICE;
   let voice = env(man ? "ELEVENLABS_VOICE_ID_MAN" : "ELEVENLABS_VOICE_ID") || standard;
-  const models = [...new Set([env("ELEVENLABS_MODEL"), "eleven_v3", "eleven_multilingual_v2"].filter(Boolean))];
+  const models = [...new Set([env("ELEVENLABS_MODEL"), "eleven_v4_turbo", "eleven_v3", "eleven_multilingual_v2"].filter(Boolean))];
   let last = "";
   for (let i = 0; i < models.length; i++) {
     const model = models[i];
-    const res = await whenFree(`${ELEVEN}/text-to-speech/${encodeURIComponent(voice)}?output_format=mp3_44100_64`, {
+    const res = await whenFree(`${ELEVEN}/text-to-speech/${encodeURIComponent(voice)}/stream?output_format=mp3_44100_64`, {
       method: "POST",
       headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
-      body: JSON.stringify({ text, model_id: model }),
+      body: JSON.stringify({ text, model_id: model, language_code: voiceLanguage(text) }),
       signal,
     });
     if (res.ok && res.body) return res;
@@ -134,8 +203,8 @@ export async function listenPass(signal?: AbortSignal): Promise<string> {
   return (JSON.parse(body) as { token: string }).token;
 }
 
-async function elevenSTT(audio: Blob, filename: string, signal?: AbortSignal): Promise<string> {
-  const models = [...new Set([env("ELEVENLABS_STT_MODEL"), "scribe_v2", "scribe_v1"].filter(Boolean))];
+async function elevenSTT(audio: Blob, filename: string, terms: string[], signal?: AbortSignal): Promise<string> {
+  const models = [...new Set([env("ELEVENLABS_STT_MODEL"), "scribe_v3", "scribe_v2"].filter(Boolean))];
   // Persian as ISO 639-3, ISO 639-1, then let it detect the language.
   const attempts = models.flatMap((m) => [
     { model: m, lang: "fas" },
@@ -149,6 +218,11 @@ async function elevenSTT(audio: Blob, filename: string, signal?: AbortSignal): P
     form.append("model_id", a.model);
     form.append("tag_audio_events", "false");
     if (a.lang) form.append("language_code", a.lang);
+    for (const t of terms) form.append("keyterms", t);
+    if (a.model === "scribe_v3") {
+      form.append("secondary_language_codes", "pus");
+      form.append("secondary_language_codes", "eng");
+    }
     const res = await whenFree(`${ELEVEN}/speech-to-text`, {
       method: "POST",
       headers: { "xi-api-key": env("ELEVENLABS_API_KEY") },
@@ -166,23 +240,21 @@ async function elevenSTT(audio: Blob, filename: string, signal?: AbortSignal): P
   throw new VoiceError(`صدای شما به متن تبدیل نشد. (${last})`, 502);
 }
 
-/** Drops notes like «[دیگر گوینده]» or "(music)" that describe the sound instead of what was said. */
-export const onlyWords = (text: string) => text.replace(/\[[^\]]*\]|\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
-
-/** Recorded speech (webm/ogg/mp4) → text, in Persian. */
-export async function transcribe(audio: Blob, filename: string, signal?: AbortSignal): Promise<string> {
-  return onlyWords(await rawTranscript(audio, filename, signal));
+/** Recorded speech → text, in Persian. `terms`: words to expect in this lesson. */
+export async function transcribe(audio: Blob, filename: string, terms: string[] = [], signal?: AbortSignal): Promise<string> {
+  return onlyWords(await rawTranscript(audio, filename, terms, signal));
 }
 
-async function rawTranscript(audio: Blob, filename: string, signal?: AbortSignal): Promise<string> {
+async function rawTranscript(audio: Blob, filename: string, terms: string[], signal?: AbortSignal): Promise<string> {
   const { listen } = voiceConfig();
   if (!listen) throw new VoiceError("شنیدن صدا تنظیم نشده است.", 503);
-  if (listen === "elevenlabs") return elevenSTT(audio, filename, signal);
+  if (listen === "elevenlabs") return elevenSTT(audio, filename, terms, signal);
   const form = new FormData();
   form.append("file", audio, filename);
   form.append("model", env("GROQ_STT_MODEL") || "whisper-large-v3-turbo");
   form.append("language", "fa");
   form.append("response_format", "json");
+  if (terms.length) form.append("prompt", terms.join("، "));
   const res = await whenFree(`${GROQ}/audio/transcriptions`, {
     method: "POST",
     headers: { Authorization: `Bearer ${env("GROQ_API_KEY")}` },
@@ -203,6 +275,18 @@ export async function checkVoice(): Promise<Record<string, string>> {
   const cfg = voiceConfig();
   out.speak = cfg.speak ?? "none (no ELEVENLABS_API_KEY)";
   out.listen = cfg.listen ?? "none (no GROQ_API_KEY or ELEVENLABS_API_KEY)";
+  if (cfg.speak) {
+    const c = await credits();
+    out.credits = c
+      ? `${c.left} left of ${c.limit}${c.renews ? `, new ones on ${new Date(c.renews).toISOString().slice(0, 10)}` : ""}`
+      : "unknown (this key may not read the account; that is fine)";
+  }
+  if (cfg.live) {
+    out.live_listening = await listenPass().then(
+      () => "OK",
+      (e: Error) => `FAILED, recordings are used instead: ${e.message}`,
+    );
+  }
   out.voice_id = env("ELEVENLABS_VOICE_ID") || `${DEFAULT_VOICE} (default)`;
   if (cfg.speak) {
     try {

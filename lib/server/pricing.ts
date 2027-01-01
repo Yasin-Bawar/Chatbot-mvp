@@ -1,7 +1,8 @@
 /**
  * Estimated cost of one Claude API response, from its `usage` numbers.
  * Prices are US dollars per million tokens (Anthropic API list prices,
- * November 2026). Cache writes cost 1.25x the input price, cache reads 0.1x.
+ * January 2027). Cache writes cost 1.25x the input price, cache reads 0.1x
+ * (0.05x on the newest Sonnets).
  * Pure functions - tested in tests/pricing.test.ts.
  */
 
@@ -12,9 +13,13 @@ interface Price {
   longAbove?: number;
   longInput?: number;
   longOutput?: number;
+  /** Price of a cached token as a part of the input price, when it is not 0.1. */
+  cacheRead?: number;
 }
 
 const PRICES: Record<string, Price> = {
+  "claude-sonnet-5-6": { input: 2, output: 10, cacheRead: 0.05 },
+  "claude-sonnet-5-5": { input: 2, output: 10, cacheRead: 0.05 },
   "claude-sonnet-4-6": { input: 3, output: 15 },
   "claude-haiku-5-5": { input: 0.1, output: 0.5, longAbove: 100_000, longInput: 0.5, longOutput: 2.5 },
   "claude-haiku-4-5": { input: 1, output: 5 },
@@ -47,7 +52,7 @@ export function costUsd(model: string, usage: BilledUsage): number {
   const long = price.longAbove !== undefined && prompt > price.longAbove;
   const input = long ? (price.longInput ?? price.input) : price.input;
   const output = long ? (price.longOutput ?? price.output) : price.output;
-  const tokens = usage.input_tokens * input + cacheWrite * input * 1.25 + cacheRead * input * 0.1 + usage.output_tokens * output;
+  const tokens = usage.input_tokens * input + cacheWrite * input * 1.25 + cacheRead * input * (price.cacheRead ?? 0.1) + usage.output_tokens * output;
   const searches = usage.server_tool_use?.web_search_requests ?? 0;
   return tokens / 1_000_000 + searches * WEB_SEARCH_USD;
 }

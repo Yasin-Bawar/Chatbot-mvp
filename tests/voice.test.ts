@@ -63,6 +63,11 @@ describe("voice teacher stream", () => {
   it("recognises the teacher's own voice coming back through the microphone", () => {
     expect(soundsLikeEcho("این معادله را نوشتم", "خوب، این معادله را روی تخته نوشتم.")).toBe(true);
     expect(soundsLikeEcho("ببخشید یک سوال دارم", "خوب، این معادله را روی تخته نوشتم.")).toBe(false);
+    // Still arriving: the last word is cut off.
+    expect(soundsLikeEcho("قانون د", "قانون دوم نیوتن را با مثال توضیح بده.", true)).toBe(true);
+    // A little misheard.
+    expect(soundsLikeEcho("هندوکوش بلندترن کوه", "هندوکش بلندترین کوه افغانستان است.")).toBe(true);
+    expect(soundsLikeEcho("نه من نفهمیدم", "هندوکش بلندترین کوه افغانستان است.")).toBe(false);
   });
 });
 

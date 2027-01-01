@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { apiKey, keyKind } from "@/lib/server/anthropic";
-import { onlyWords } from "@/lib/server/voice";
+import { onlyWords } from "@/lib/voice/turn";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -16,7 +16,7 @@ describe("ANTHROPIC_API_KEY", () => {
     expect(keyKind("sk-ant-api03-SECRET")).toBe("looks like an API key");
     for (const cut of ["-ant-api03-SECRET", "ant-api03-SECRET", "k-ant-api03-SECRET", "api03-SECRET"]) expect(keyKind(cut)).toContain("first letters are missing");
     expect(keyKind("sk-ant-oat01-SECRET")).toContain("login token");
-    expect(keyKind("sk-proj-SECRET")).toContain("another company");
+    expect(keyKind("sk-proj-SECRET")).toContain("unusual key");
     expect(keyKind("SECRET")).not.toContain("SECRET");
   });
 });

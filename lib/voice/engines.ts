@@ -5,8 +5,9 @@ import { serverListener, serverSpeaker } from "./server-engine";
 
 /**
  * Hearing and speaking for the voice teachers:
- * - "server": ElevenLabs voice and Groq/ElevenLabs listening through this
- *   app's server (lib/voice/server-engine.ts). Used when those keys are set.
+ * - "server": ElevenLabs voice, and live listening with ElevenLabs Scribe (or
+ *   recordings to Groq/ElevenLabs), with the keys on this app's server
+ *   (lib/voice/server-engine.ts). Used when those keys are set.
  * - "azure": Microsoft Azure Speech (natural Persian voice and recognition).
  *   Used when the server has AZURE_SPEECH_KEY and AZURE_SPEECH_REGION; the
  *   browser only gets a short-lived token from /api/speech/token.
@@ -15,13 +16,18 @@ import { serverListener, serverSpeaker } from "./server-engine";
  */
 
 export interface Listener {
-  /** The student started talking (before their words are known). */
+  /** Somebody makes a sound; it may still turn out to be no speech. */
   onSpeechStart?: () => void;
-  onPartial: (text: string) => void;
-  onFinal: (text: string) => void;
+  /** `overlap`: it began while the teacher was talking, so it may be the teacher's own voice. */
+  onPartial: (text: string, overlap?: boolean) => void;
+  /** What was said, once the student pauses; empty when it was only a noise. */
+  onFinal: (text: string, overlap?: boolean) => void;
   /** `blocked`: the browser may not use the microphone. */
   onError: (message: string, blocked?: boolean) => void;
 }
+
+/** "soft": somebody makes a sound. "hold": these are words, so the teacher pauses until the whole sentence is known. */
+export type Hush = "off" | "soft" | "hold";
 
 export interface VoiceEngine {
   kind: "server" | "azure" | "browser";
@@ -36,39 +42,84 @@ export interface VoiceEngine {
   /** Why the last sentence could not be spoken, if it failed. */
   speakError?: () => string;
   stopSpeaking: () => void;
+  /** Speak softly, or pause, while it is not clear yet whether the student wants to interrupt. */
+  hush?: (how: Hush) => void;
+  /** Resolves as soon as the voice is not on hold. */
+  released?: () => Promise<void>;
+  /** The teacher waits for an answer: get ready to hear it. */
+  expect?: () => void;
+  /** Wait this long after the student's words before answering (ms): some listeners hand over half sentences. */
+  turnPause: () => number;
   dispose: () => void;
+}
+
+export interface VoiceOptions {
+  /** The teacher on the stage is a man. */
+  man: () => boolean;
+  /** Words to expect in this lesson. */
+  terms: () => string[];
 }
 
 const LANG = "fa-IR";
 
 type TokenInfo =
-  | { provider: "server"; speak: string | null; listen: string | null }
+  | { provider: "server"; speak: string | null; listen: string | null; live: boolean; notice?: string }
   | { provider: "azure"; token: string; region: string; voice: string }
-  | { provider: "browser" };
+  | { provider: "browser"; notice?: string };
 
-export async function createVoiceEngine(man: () => boolean): Promise<VoiceEngine> {
+export async function createVoiceEngine({ man, terms }: VoiceOptions): Promise<VoiceEngine> {
   const info = (await fetch("/api/speech/token", { cache: "no-store" })
     .then((r) => r.json())
     .catch(() => ({ provider: "browser" }))) as TokenInfo;
   if (info.provider === "server") {
-    // Whatever the server cannot do (no voice key, or no listening key) uses the browser.
-    const fallback = !info.speak || !info.listen ? await browserEngine() : null;
-    const speaker = info.speak ? serverSpeaker(man) : null;
-    const listener = info.listen ? serverListener(() => speaker?.isSpeaking() ?? false) : null;
+    // Whatever the server cannot do (no key, no credits left) is done by the browser.
+    let made: Promise<VoiceEngine> | null = null;
+    const browser = () => (made ??= browserEngine());
+    const device = !info.speak || !info.listen ? await browser() : null;
+    const speaker = info.speak ? serverSpeaker(man, browser) : null;
+    let listener = info.listen ? serverListener({ live: info.live, teacherTalking: () => speaker?.isSpeaking() ?? false, terms }) : null;
+    let listening = 0;
+
+    const listen = async (l: Listener) => {
+      const mine = ++listening;
+      if (!listener) return (await browser()).listen(l);
+      await listener.listen(l, async () => {
+        listener?.stopListening();
+        listener = null;
+        const own = await browser();
+        if (mine !== listening) return;
+        l.onError(
+          own.canListen
+            ? "اعتبار ElevenLabs تمام شد. حالا خود مرورگر گوش می‌دهد؛ لطفاً دوباره بگویید."
+            : "اعتبار ElevenLabs تمام شد. سوال خود را بنویسید.",
+        );
+        if (own.canListen) await own.listen(l);
+      });
+    };
+
     return {
       kind: "server",
-      canListen: listener ? true : fallback!.canListen,
-      canSpeak: speaker ? true : fallback!.canSpeak,
-      listen: (l) => (listener ? listener.listen(l) : fallback!.listen(l)),
-      stopListening: () => (listener ? listener.stopListening() : fallback!.stopListening()),
-      speak: (t) => (speaker ? speaker.speak(t) : fallback!.speak(t)),
-      prefetch: speaker ? speaker.prefetch : undefined,
-      speakError: speaker ? speaker.lastError : undefined,
-      stopSpeaking: () => (speaker ? speaker.stopSpeaking() : fallback!.stopSpeaking()),
+      canListen: listener ? true : device!.canListen,
+      canSpeak: speaker ? true : device!.canSpeak,
+      listen,
+      stopListening() {
+        listening++;
+        listener?.stopListening();
+        void made?.then((b) => b.stopListening());
+      },
+      turnPause: () => (listener ? 0 : 900),
+      speak: (t) => (speaker ? speaker.speak(t) : device!.speak(t)),
+      prefetch: speaker?.prefetch,
+      speakError: speaker ? speaker.lastError : () => (device!.canSpeak ? "" : (info.notice ?? "")),
+      hush: speaker?.hush,
+      released: speaker?.released,
+      expect: () => listener?.expect(),
+      stopSpeaking: () => (speaker ?? device!).stopSpeaking(),
       dispose() {
+        listening++;
         speaker?.stopSpeaking();
         listener?.stopListening();
-        fallback?.dispose();
+        void made?.then((b) => b.dispose());
       },
     };
   }
@@ -79,7 +130,8 @@ export async function createVoiceEngine(man: () => boolean): Promise<VoiceEngine
       console.error("[voice] Azure failed, using the browser voice", err);
     }
   }
-  return browserEngine();
+  const browser = await browserEngine();
+  return { ...browser, speakError: () => (!browser.canSpeak && "notice" in info && info.notice) || "" };
 }
 
 /* ---------------- browser ---------------- */
@@ -133,6 +185,7 @@ async function browserEngine(): Promise<VoiceEngine> {
 
   return {
     kind: "browser",
+    turnPause: () => 900,
     canListen: Boolean(SR),
     canSpeak: Boolean(voice),
     async listen(l) {
@@ -258,6 +311,7 @@ async function azureEngine(token: string, region: string, voiceName: string): Pr
 
   return {
     kind: "azure",
+    turnPause: () => 700,
     canListen: true,
     canSpeak: true,
     async listen(l) {

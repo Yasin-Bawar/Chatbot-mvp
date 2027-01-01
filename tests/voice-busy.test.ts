@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { synthesize } from "@/lib/server/voice";
+import { synthesize, VoiceError, voiceNow } from "@/lib/server/voice";
 
 const busy = () =>
   Response.json({ detail: { message: "Too many concurrent requests. Your current subscription is associated with a maximum of 2" } }, { status: 429 });
@@ -31,5 +31,24 @@ describe("a busy voice service", () => {
     const voice = synthesize("سلام").catch((e: Error) => e.message);
     await vi.runAllTimersAsync();
     expect(await voice).toContain("مصروف");
+  });
+
+  it("says when the credits are used up, and lets the browser do the work", async () => {
+    vi.useRealTimers();
+    const calls = vi.fn(async (url: string) =>
+      url.endsWith("/user/subscription")
+        ? Response.json({ detail: { message: "missing permission user_read" } }, { status: 401 })
+        : Response.json({ detail: { message: "This request exceeds your quota of 10000. You have 0 credits remaining." } }, { status: 401 }),
+    );
+    vi.stubGlobal("fetch", calls);
+    expect(await voiceNow()).toMatchObject({ speak: "elevenlabs", live: true });
+    const problem = await synthesize("سلام").catch((e: VoiceError) => e);
+    expect(problem).toBeInstanceOf(VoiceError);
+    expect((problem as VoiceError).noCredit).toBe(true);
+    expect((problem as VoiceError).message).toContain("اعتبار");
+    expect(await voiceNow()).toMatchObject({ speak: null, listen: null, live: false });
+    // Groq does not need ElevenLabs credits.
+    vi.stubEnv("GROQ_API_KEY", "test");
+    expect(await voiceNow()).toMatchObject({ speak: null, listen: "groq", live: false });
   });
 });

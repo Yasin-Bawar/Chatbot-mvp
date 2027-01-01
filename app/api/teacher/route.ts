@@ -1,15 +1,14 @@
 import { z } from "zod";
-import { LIGHT_MODEL } from "@/lib/models";
-import { voiceTeacherPrompt } from "@/lib/prompts/voice-teacher";
 import { friendlyError, getAnthropic, hasApiKey, isMockMode } from "@/lib/server/anthropic";
 import { recordUsage } from "@/lib/server/budget";
 import { currentUser, takeQuestion } from "@/lib/server/quota";
+import { voiceModel, voiceRequest, type VoiceMessage } from "@/lib/server/voice-ai";
 import { teacherById, type Teacher } from "@/lib/teachers";
 
 /**
  * One turn of a voice lesson. Streams plain text: spoken Dari sentences and
- * `@board {json}` / `@clear` lines (see lib/prompts/voice-teacher.ts). Always
- * uses the cheapest model and no extended thinking, so the teacher answers fast.
+ * `@board {json}` / `@clear` lines (see lib/prompts/voice-teacher.ts). The model
+ * is chosen in lib/server/voice-ai.ts.
  */
 
 export const maxDuration = 60;
@@ -21,6 +20,9 @@ const BodySchema = z.object({
     .min(1)
     .max(60),
 });
+
+/** Spoken when a safety check stopped the answer before its first word. */
+const REFUSED = "در این مورد کمک کرده نمی‌توانم. بیا درباره یک موضوع درسی دیگر صحبت کنیم.";
 
 const MOCK_TURNS = [
   `سلام! خوش آمدی به درس ریاضی.
@@ -105,7 +107,7 @@ export async function POST(req: Request) {
   if (isMockMode() || !hasApiKey()) return mockStream(teacher, turns.filter((m) => m.role === "assistant").length);
 
   // The API needs the conversation to start with the student and alternate.
-  const messages: { role: "user" | "assistant"; content: string }[] = [];
+  const messages: VoiceMessage[] = [];
   for (const m of turns) {
     const text = m.text.trim() || "…";
     const last = messages[messages.length - 1];
@@ -118,16 +120,7 @@ export async function POST(req: Request) {
   const refused = await takeQuestion(await currentUser(req), "voice");
   if (refused) return refused;
 
-  const response = getAnthropic().beta.messages.stream(
-    {
-      model: LIGHT_MODEL,
-      max_tokens: 900,
-      system: [{ type: "text", text: voiceTeacherPrompt(teacher) }],
-      messages,
-      cache_control: { type: "ephemeral" },
-    },
-    { signal: req.signal },
-  );
+  const response = getAnthropic().beta.messages.stream(voiceRequest(voiceModel(), teacher, messages), { signal: req.signal });
   // A problem before the first word (key, credit, too busy) is shown on the screen, not read aloud.
   const events = response[Symbol.asyncIterator]();
   let first: Awaited<ReturnType<typeof events.next>>;
@@ -142,15 +135,18 @@ export async function POST(req: Request) {
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
+      let spoke = false;
       try {
         for (let next = first; !next.done; next = await events.next()) {
           const event = next.value;
           if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+            spoke = true;
             controller.enqueue(encoder.encode(event.delta.text));
           }
         }
         const final = await response.finalMessage();
-        await recordUsage("voice", LIGHT_MODEL, final.usage);
+        if (!spoke && final.stop_reason === "refusal") controller.enqueue(encoder.encode(REFUSED));
+        await recordUsage("voice", final.model, final.usage);
       } catch (err) {
         if (!req.signal.aborted) {
           console.error("[teacher] failed", err);

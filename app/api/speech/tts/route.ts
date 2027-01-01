@@ -12,7 +12,7 @@ export async function POST(req: Request) {
     const audio = await synthesize(parsed.data.text, { man: parsed.data.man, signal: req.signal });
     return new Response(audio.body, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "no-store" } });
   } catch (err) {
-    if (err instanceof VoiceError) return Response.json({ error: err.message }, { status: err.status });
+    if (err instanceof VoiceError) return Response.json({ error: err.message, noCredit: err.noCredit }, { status: err.status });
     if (req.signal.aborted) return new Response(null, { status: 499 });
     console.error("[tts]", err);
     return Response.json({ error: "صدای معلم ساخته نشد." }, { status: 502 });

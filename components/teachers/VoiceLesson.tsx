@@ -19,6 +19,7 @@ import { cn } from "@/lib/utils";
 import { parseVisual } from "@/lib/visuals/parse";
 import { clearActs, onAct, takeActs } from "@/lib/visuals/acts";
 import { applyChange } from "@/lib/visuals/change";
+import { lessonTerms } from "@/lib/voice/terms";
 import { VISUAL_LANGS, type VisualKind, type VisualSpec } from "@/lib/visuals/types";
 import { StepView } from "@/components/board/Board";
 import { ChalkText, ChalkWrite } from "@/components/board/Chalk";
@@ -55,9 +56,6 @@ const STATUS_TEXT: Record<Status, string> = {
   speaking: "هر وقت خواستید، وسط حرفم صحبت کنید",
 };
 
-/** Wait this long after the student's words arrive before answering (the server engine already waited for a pause). */
-const END_OF_TURN_MS = { browser: 900, azure: 700, server: 150 } as const;
-
 /** The teacher is glad about the student's answer. */
 const PRAISE = /آفرین|احسنت|عالی|بسیار خوب|خیلی خوب|شاباس|ډېر ښه|well done|great|excellent/i;
 
@@ -84,6 +82,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   const [status, setStatus] = useState<Status>("idle");
   const [lines, setLines] = useState<Line[]>([]);
   const [partial, setPartial] = useState("");
+  /** The teacher paused, because the student seems to say something. */
+  const [held, setHeld] = useState(false);
   const [board, setBoard] = useState<string[]>([]);
   // Bumped when the board is wiped, so new steps get fresh keys (and write themselves again).
   const [boardGen, setBoardGen] = useState(0);
@@ -109,11 +109,17 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
   /** The last visual of the lesson: the teacher can change it, also when the board covers it. */
   const stage = useRef<VisualSpec | null>(null);
   const askTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const speaking = useRef("");
+  /** The teacher's sentences of the last moments, and when each one ended (0 = it is being spoken). */
+  const spoken = useRef<{ text: string; until: number }[]>([]);
+  /** When somebody last began to make a sound. */
+  const soundAt = useRef(0);
   const statusRef = useRef<Status>("idle");
   const heard = useRef("");
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const interruptedRef = useRef(false);
+  const topicRef = useRef("");
+  /** The question that is not answered yet: if the student goes on talking, both parts are one question. */
+  const open = useRef<{ text: string; acts: string; interrupted: boolean } | null>(null);
   const boardBox = useRef<HTMLDivElement>(null);
   const pointTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const upright = useUpright();
@@ -137,6 +143,15 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     turnId.current++;
     abort.current?.abort();
     engine.current?.stopSpeaking();
+    if (performed.current?.length === 0 && open.current) {
+      // Not a word of an answer yet: the student was still asking.
+      history.current.pop();
+      setLines((l) => l.slice(0, -2));
+      heard.current = open.current.text;
+      performed.current = null;
+      set("listening");
+      return;
+    }
     if (performed.current) {
       history.current.push({ role: "assistant", text: `${performed.current.join("\n")}\n[the student interrupted here]`.trim() });
       performed.current = null;
@@ -150,8 +165,10 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
       const id = ++turnId.current;
       if (askTimer.current) clearTimeout(askTimer.current);
       setAsking(false);
-      const acts = takeActs();
-      const said = [interruptedRef.current ? "[interrupted]" : "", acts, text].filter(Boolean).join(" ");
+      const acts = [open.current?.acts, takeActs()].filter(Boolean).join(" ");
+      const interrupted = interruptedRef.current || Boolean(open.current?.interrupted);
+      open.current = hidden ? null : { text, acts, interrupted };
+      const said = [interrupted ? "[interrupted]" : "", acts, text].filter(Boolean).join(" ");
       interruptedRef.current = false;
       history.current.push({ role: "user", text: said });
       if (!hidden) setLines((l) => [...l, { role: "student", text }]);
@@ -176,6 +193,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
       /** Everything happens in the teacher's order: the map moves when its sentence is spoken. */
       const perform = async (item: TeacherItem) => {
         done.push(rawItem(item));
+        open.current = null;
         if (item.do === "clear") {
           setBoard([]);
           setBoardGen((g) => g + 1);
@@ -192,7 +210,8 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
           if (spec) show(spec);
           else if (stage.current) setVisual(stage.current); // nothing new, but it is what the teacher talks about
         } else {
-          speaking.current = item.text;
+          const sentence = { text: item.text, until: 0 };
+          spoken.current = [...spoken.current.slice(-7), sentence];
           setLines((l) => {
             const last = l[l.length - 1];
             return last?.role === "teacher" ? [...l.slice(0, -1), { ...last, text: `${last.text} ${item.text}`.trim() }] : l;
@@ -200,13 +219,16 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
           set("speaking");
           setGlad(PRAISE.test(item.text));
           await engine.current?.speak(item.text);
+          sentence.until = Date.now();
           if (turnId.current === id) setVoiceError(engine.current?.speakError?.() ?? "");
         }
       };
       const take = (items: TeacherItem[]) => {
         for (const item of items) {
           if (item.do === "say") engine.current?.prefetch?.(item.text); // prepare the voice while earlier sentences play
-          queue = queue.then(() => (turnId.current === id ? perform(item) : undefined));
+          queue = queue
+            .then(() => engine.current?.released?.())
+            .then(() => (turnId.current === id ? perform(item) : undefined));
         }
       };
 
@@ -236,11 +258,14 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
         if (turnId.current !== id) return; // interrupted: only what was really said is remembered
         history.current.push({ role: "assistant", text: raw });
         performed.current = null;
+        open.current = null;
         set("listening"); // the lesson goes on until «پایان درس», also with the microphone off
+        engine.current?.expect?.();
       } catch (err) {
         if (turnId.current !== id) return;
         console.error(err);
         performed.current = null;
+        open.current = null;
         setError((err as { userMessage?: string }).userMessage ?? "جواب نرسید. انترنت را بررسی کنید و دوباره بگویید.");
         set("listening"); // the lesson goes on until «پایان درس», also with the microphone off
       }
@@ -259,47 +284,65 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     });
   }, [asking, send]);
 
+  /** Sends what was heard, when the student is really done. */
+  const sendSoon = useCallback(() => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const said = heard.current;
+      heard.current = "";
+      if (said) void send(said);
+    }, engine.current?.turnPause() ?? 900);
+  }, [send]);
+
+  /** The teacher's own voice, back through the microphone: only what was said since the sound began can be an echo. */
+  const isEcho = useCallback((text: string, unfinished = false) => {
+    const all = spoken.current;
+    const since = Math.min(soundAt.current || Infinity, Date.now()) - 700;
+    const during = all.filter((s, i) => i === all.length - 1 || !s.until || s.until > since);
+    return soundsLikeEcho(text, during.map((s) => s.text).join(" "), unfinished);
+  }, []);
+
   /** What the student said, once they pause. */
   const heardFinal = useCallback(
-    (text: string) => {
-      const busy = statusRef.current === "speaking" || statusRef.current === "thinking";
-      if (busy && soundsLikeEcho(text, speaking.current)) return; // the teacher's own voice
-      if (busy) interrupt();
-      heard.current = `${heard.current} ${text}`.trim();
+    (text: string, overlap?: boolean) => {
       setPartial("");
-      if (timer.current) clearTimeout(timer.current);
-      timer.current = setTimeout(
-        () => {
-          const said = heard.current;
-          heard.current = "";
-          if (said) void send(said);
-        },
-        END_OF_TURN_MS[engine.current?.kind ?? "browser"],
-      );
+      setHeld(false);
+      const busy = statusRef.current === "speaking" || statusRef.current === "thinking";
+      const own = (busy || overlap) && isEcho(text); // the teacher's own voice
+      if (text && !own) {
+        if (busy) interrupt();
+        heard.current = `${heard.current} ${text}`.trim();
+      }
+      engine.current?.hush?.("off"); // only a noise: the teacher goes on
+      if (heard.current) sendSoon();
     },
-    [interrupt, send],
+    [interrupt, isEcho, sendSoon],
   );
 
   const heardPartial = useCallback(
-    (text: string) => {
+    (text: string, overlap?: boolean) => {
       const busy = statusRef.current === "speaking" || statusRef.current === "thinking";
-      if (busy && (text.trim().length < 6 || soundsLikeEcho(text, speaking.current))) {
-        if (text === "…") setPartial(text); // server engine: "listening to you"
-        return;
+      // One short word may be a mistake: wait for the whole sentence before stopping the teacher.
+      if ((busy || overlap) && (text.trim().length < 6 || isEcho(text, true))) return;
+      if (busy) {
+        // The teacher pauses at once; the answer is dropped only when the whole sentence is real.
+        if (engine.current?.hush) {
+          engine.current.hush("hold");
+          setHeld(true);
+        } else interrupt();
       }
-      if (busy) interrupt();
-      setPartial(text);
+      setPartial(`${heard.current} ${text}`.trim());
       if (timer.current && text.trim()) clearTimeout(timer.current); // still talking
     },
-    [interrupt],
+    [interrupt, isEcho],
   );
 
-  /** The student started talking (server engine: known before their words are). */
+  /** Somebody makes a sound: the teacher speaks softly until it is clear whether these are words. */
   const heardStart = useCallback(() => {
-    const busy = statusRef.current === "speaking" || statusRef.current === "thinking";
-    if (busy) interrupt();
+    soundAt.current = Date.now();
+    engine.current?.hush?.("soft");
     if (timer.current) clearTimeout(timer.current);
-  }, [interrupt]);
+  }, []);
 
   const listener = (): Listener => ({
     onSpeechStart: heardStart,
@@ -328,10 +371,16 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     history.current = [];
     setMicOn(true); // every lesson starts with the microphone on
     micOnRef.current = true;
+    topicRef.current = topic ?? "";
+    spoken.current = [];
+    open.current = null;
     set("connecting");
     const opening = ++turnId.current;
     try {
-      const e = await createVoiceEngine(() => man.current);
+      const e = await createVoiceEngine({
+        man: () => man.current,
+        terms: () => lessonTerms(teacher.id, topicRef.current, stage.current),
+      });
       if (turnId.current !== opening) {
         e.dispose();
         return;
@@ -361,6 +410,7 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     if (askTimer.current) clearTimeout(askTimer.current);
     setAsking(false);
     setPartial("");
+    setHeld(false);
     setGlad(false);
     set("idle");
   }, []);
@@ -377,7 +427,9 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
       await e.listen(listener());
     } else {
       e.stopListening();
+      e.hush?.("off");
       setPartial("");
+      setHeld(false);
     }
   };
 
@@ -387,7 +439,9 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
     if (!text || status === "idle" || status === "connecting") return;
     setTyped("");
     interrupt();
-    void send(text);
+    const before = heard.current; // said just before, and not answered yet
+    heard.current = "";
+    void send(`${before} ${text}`.trim());
   };
 
   const parsed = useMemo(() => parseBoard(boardRaw(board)), [board]);
@@ -410,9 +464,11 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
         : "idle"
       : status === "connecting"
         ? "thinking"
-        : status === "speaking" && glad
-          ? "happy"
-          : status;
+        : held
+          ? "listening"
+          : status === "speaking" && glad
+            ? "happy"
+            : status;
   const boardSide: BoardSide = upright ? "up" : "right";
   const visibleLines = lines.filter((l) => l.text || l.role === "student");
 
@@ -435,13 +491,13 @@ export function VoiceLesson({ teacher }: { teacher: Teacher }) {
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-[16px] font-black">{teacher.name}</h1>
           <p className="lesson-status" aria-live="polite">
-            {status === "connecting" || status === "thinking" ? (
+            {!held && (status === "connecting" || status === "thinking") ? (
               <LoaderCircle className="size-3.5 shrink-0 animate-spin" />
             ) : (
-              <span className="lesson-dot" data-status={status} />
+              <span className="lesson-dot" data-status={held ? "listening" : status} />
             )}
             <span className="truncate">
-              {status === "listening" && !(micOn && engineInfo?.canListen) ? "سوال خود را بنویسید" : STATUS_TEXT[status]}
+              {status === "listening" && !(micOn && engineInfo?.canListen) ? "سوال خود را بنویسید" : STATUS_TEXT[held ? "listening" : status]}
             </span>
           </p>
         </div>

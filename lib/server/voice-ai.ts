@@ -16,19 +16,27 @@ export function voiceModel(): string {
   return process.env.VOICE_MODEL?.trim() === "light" ? LIGHT_MODEL : STRONG;
 }
 
+/**
+ * Sonnet 5.6 always thinks a little before it answers. This keeps that short:
+ * measured on the live site, the first words come after 0.7 to 0.9 s instead of 1 to 2.3 s.
+ */
+const AT_ONCE =
+  "\n\nUse zero thinking. Go on instinct and reply immediately. Even one line of thinking is too slow. The one exception is arithmetic that takes several steps: always work that out in your thinking, using only numbers. Your reply should still be complete.";
+
 type Params = Omit<Anthropic.Beta.Messages.MessageCreateParamsStreaming, "stream">;
 export type VoiceMessage = { role: "user" | "assistant"; content: string };
 
 export function voiceRequest(model: string, teacher: Teacher, messages: VoiceMessage[]): Params {
+  const light = model === LIGHT_MODEL;
   const base: Params = {
     model,
     max_tokens: 900,
     // The instructions have their own cache point, so every lesson with this teacher shares them.
-    system: [{ type: "text", text: voiceTeacherPrompt(teacher), cache_control: { type: "ephemeral" } }],
+    system: [{ type: "text", text: voiceTeacherPrompt(teacher) + (light ? "" : AT_ONCE), cache_control: { type: "ephemeral" } }],
     messages,
     cache_control: { type: "ephemeral" },
   };
-  if (model === LIGHT_MODEL) return base;
+  if (light) return base;
   return {
     ...base,
     max_tokens: 3000, // room for the short thinking before the answer

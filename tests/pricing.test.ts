@@ -17,6 +17,11 @@ describe("cost estimate", () => {
     expect(cost).toBeCloseTo(3 * 1.25 + 3 * 0.1, 9);
   });
 
+  it("prices the voice teacher's Sonnet 5.6, whose cached tokens cost half as much", () => {
+    const usage = { input_tokens: 1_000_000, output_tokens: 1_000_000, cache_read_input_tokens: 1_000_000 };
+    expect(costUsd("claude-sonnet-5-6", usage)).toBeCloseTo(2 + 10 + 0.1, 9);
+  });
+
   it("uses Haiku 5.5's higher rate for prompts over 100K tokens", () => {
     expect(costUsd("claude-haiku-5-5", { input_tokens: 100_000, output_tokens: 10_000 })).toBeCloseTo(0.01 + 0.005, 9);
     expect(costUsd("claude-haiku-5-5", { input_tokens: 200_000, output_tokens: 10_000 })).toBeCloseTo(0.1 + 0.025, 9);

@@ -180,18 +180,39 @@ export function boardRaw(lines: string[]): string {
   return lines.map((l) => `${l}\n`).join("");
 }
 
-/** Rough "is this just the teacher's own voice coming back through the mic?" check. */
-export function soundsLikeEcho(heard: string, spoken: string): boolean {
+/** The same word, or one that a listener easily takes for it. */
+function alike(a: string, b: string): boolean {
+  if (a === b) return true;
+  const allowed = Math.min(a.length, b.length) < 4 ? 0 : Math.max(a.length, b.length) < 7 ? 1 : 2;
+  if (!allowed || Math.abs(a.length - b.length) > allowed) return false;
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) {
+      next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)));
+    }
+    row = next;
+  }
+  return row[b.length] <= allowed;
+}
+
+/**
+ * Rough "is this just the teacher's own voice coming back through the mic?" check.
+ * `unfinished`: the words are still arriving, so the last one may be cut off.
+ */
+export function soundsLikeEcho(heard: string, spoken: string, unfinished = false): boolean {
   const norm = (s: string) =>
     s
-      .replace(/[ً-ٟ‌]/g, "")
+      .replace(/[ً-ٟ\u200c]/g, "")
       .replace(/[^\p{L}\p{N}\s]/gu, "")
       .replace(/\s+/g, " ")
       .trim();
   const h = norm(heard);
   if (!h) return true;
   const words = h.split(" ");
-  const s = ` ${norm(spoken)} `;
-  const found = words.filter((w) => s.includes(` ${w} `)).length;
-  return words.length >= 2 ? found / words.length >= 0.6 : s.includes(` ${h} `);
+  const said = norm(spoken).split(" ");
+  const found = words.filter((w, i) =>
+    said.some((s) => alike(w, s) || (unfinished && i === words.length - 1 && s.startsWith(w))),
+  ).length;
+  return words.length >= 2 ? found / words.length >= 0.6 : found === 1;
 }

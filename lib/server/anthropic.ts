@@ -35,7 +35,7 @@ export function keyKind(key: string): string {
   if (key.startsWith("sk-ant-admin")) return "an Admin key (sk-ant-admin), not an API key";
   if (/^(k?-?ant-)?api\d\d-|^k?-?ant-/.test(key)) return "an API key whose first letters are missing (it must start with sk-ant-api)";
   if (key.includes("sk-ant-api")) return "has extra text before sk-ant-api";
-  if (/^sk-/.test(key)) return "a key of another company (starts with sk-, but not sk-ant-)";
+  if (/^sk-/.test(key)) return "an unusual key (starts with sk-, but not sk-ant-)";
   return "not an Anthropic key (it must start with sk-ant-api)";
 }
 
@@ -46,7 +46,7 @@ export async function checkAI(model: string): Promise<Record<string, string>> {
   const ai_key = `${keyKind(key)}, ${key.length} characters`;
   try {
     await getAnthropic().messages.create({ model, max_tokens: 1, messages: [{ role: "user", content: "hi" }] });
-    return { ai: "OK", ai_key };
+    return { ai: "OK", ai_model: model };
   } catch (err) {
     return { ai: `FAILED: ${err instanceof Anthropic.APIError ? reasonOf(err) : (err as Error).message}`, ai_key };
   }

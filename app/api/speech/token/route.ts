@@ -6,18 +6,18 @@
  */
 
 import { connection } from "next/server";
-import { voiceConfig } from "@/lib/server/voice";
+import { voiceNow } from "@/lib/server/voice";
 
 export async function GET() {
   await connection(); // a fresh token every time, never cached
   // ElevenLabs (speaking) and Groq/ElevenLabs (listening) run through this server.
-  const server = voiceConfig();
+  const server = await voiceNow();
   if (server.speak || server.listen) {
     return Response.json({ provider: "server", ...server }, { headers: { "Cache-Control": "no-store" } });
   }
   const key = process.env.AZURE_SPEECH_KEY?.trim();
   const region = process.env.AZURE_SPEECH_REGION?.trim();
-  if (!key || !region) return Response.json({ provider: "browser" }, { headers: { "Cache-Control": "no-store" } });
+  if (!key || !region) return Response.json({ provider: "browser", notice: "notice" in server ? server.notice : undefined }, { headers: { "Cache-Control": "no-store" } });
   try {
     const res = await fetch(`https://${region}.api.cognitive.microsoft.com/sts/v1.0/issueToken`, {
       method: "POST",
