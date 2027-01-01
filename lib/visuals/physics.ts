@@ -1,3 +1,4 @@
+import { EXPLORE_PARAMS, EXPLORE_TITLES, SIM_GROUPS } from "./explore";
 import type { SimType } from "./types";
 
 /**
@@ -188,8 +189,12 @@ export interface ParamDef {
   max: number;
   step: number;
   value: number;
-  /** A two-state switch instead of a slider: labels for 0 and 1. */
-  options?: [string, string];
+  /** A switch instead of a slider: labels for 0, 1, … */
+  options?: string[];
+  /** Play moves this slider by itself: units per second, and there and "back" or round and round. */
+  run?: { speed: number; back?: boolean; /** Stands still until someone presses play. */ hold?: boolean };
+  /** Shown only when this is true. */
+  when?: (p: Record<string, number>) => boolean;
 }
 
 /** Gravity is a small planet switch instead of a slider (fewer controls). */
@@ -203,7 +208,7 @@ export const GRAVITY_PRESETS = [
 export const USES_GRAVITY: SimType[] = ["projectile", "pendulum", "incline", "freefall"];
 
 /** Experiments that belong to chemistry (the rest are physics). */
-export const CHEMISTRY_SIMS: SimType[] = ["states", "atom", "reaction", "ph", "gas"];
+export const CHEMISTRY_SIMS = SIM_GROUPS.chemistry;
 
 export const SIM_PARAMS: Record<SimType, ParamDef[]> = {
   projectile: [
@@ -261,6 +266,7 @@ export const SIM_PARAMS: Record<SimType, ParamDef[]> = {
     { key: "temperature", label: "درجه حرارت", unit: "°C", min: -50, max: 300, step: 5, value: 27 },
     { key: "volume", label: "حجم", unit: "L", min: 0.3, max: 2, step: 0.05, value: 1 },
   ],
+  ...EXPLORE_PARAMS,
 };
 
 export const SIM_TITLES: Record<SimType, string> = {
@@ -279,6 +285,7 @@ export const SIM_TITLES: Record<SimType, string> = {
   reaction: "تعامل کیمیاوی",
   ph: "تیزاب و قلوی (pH)",
   gas: "قانون گازها",
+  ...EXPLORE_TITLES,
 };
 
 /** Slider values: Dana's starting values (clamped to the slider range), else defaults. */

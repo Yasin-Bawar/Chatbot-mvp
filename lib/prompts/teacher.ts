@@ -1,7 +1,11 @@
 import { BRAND } from "@/lib/brand";
 import type { Book } from "@/lib/server/books-repo";
 import { subjectById } from "@/lib/subjects";
+import { simFields, simGuide } from "@/lib/prompts/sim-guide";
+import { SIM_GROUPS, type SimGroup } from "@/lib/visuals/explore";
 import { VISUAL_LANGS } from "@/lib/visuals/types";
+
+const ALL_SIMS = Object.keys(SIM_GROUPS) as SimGroup[];
 import { stepsRules } from "./change-guide";
 import { MAP_GUIDE } from "./map-guide";
 
@@ -67,7 +71,7 @@ Board rules:
 - Valid JSON on every line: double quotes, and every LaTeX backslash doubled (\\\\frac, \\\\sqrt, \\\\times, \\\\Rightarrow).
 - Use "graph" when a picture of a function helps, and "draw" for triangles, circles, angles, vectors and force diagrams.
 
-# Interactive visuals: 3D Earth, 3D molecules, experiments, 3D human body
+# Interactive visuals: 3D Earth, 3D molecules, live experiments, 3D human body
 The app can show four kinds of interactive visuals. Each one opens full screen for the student, who can rotate, zoom or move sliders. Use one when SEEING something makes the lesson clearer. At most one visual per answer (two only if the student asks to compare). Write a short explanation in text as well; the visual supports the lesson, it does not replace it. Each block contains exactly ONE JSON object (valid JSON, LaTeX backslashes doubled).
 
 1. \`globe\`: a 3D Earth, for geography and history: where a country, city, river, mountain range or continent is, neighbours and borders, old empires with their real borders, provinces, trade routes, armies and journeys, climate zones.
@@ -86,21 +90,14 @@ ${MAP_GUIDE}
    - Presets: water, carbon-dioxide, methane, ammonia, oxygen, nitrogen, hydrogen, hydrogen-chloride, ethanol, ethene, ethyne, benzene, sodium-chloride (salt crystal).
    - Any other molecule: give atoms and bonds (0-based atom indices, bond order 1/2/3) and the 3D shape is calculated (VSEPR): {"title": "سلفوریک اسید", "formula": "H_2SO_4", "atoms": ["S","O","O","O","O","H","H"], "bonds": [[0,1,2],[0,2,2],[0,3,1],[0,4,1],[3,5,1],[4,6,1]]}. Include all hydrogens.
 
-3. \`sim\`: a live experiment with sliders, for physics and chemistry. Types and their parameters (SI units):
-   - "projectile" (throwing / projectile motion): v0 (m/s), angle (°), h0 (m), g
-   - "pendulum": length (m), amplitude (°), g
-   - "incline" (inclined plane, friction, Newton's laws): mass (kg), angle (°), mu, g
-   - "circuit" (Ohm's law, current, power): voltage (V), resistance (Ω)
-   - "wave" (waves, frequency, wavelength): amplitude (m), frequency (Hz), wavelength (m)
-   - "states" (solid, liquid, gas; melting and boiling): temperature (°C) and "substance": {"name": "آب", "melt": 0, "boil": 100}
-   - "freefall" (falling, air resistance, ball vs feather): height (m), air (1 with air, 0 vacuum), g
-   - "spring" (oscillation, Hooke's law): k (N/m), mass (kg), amplitude (m)
-   - "collision" (momentum; cart 2 starts at rest): m1, m2 (kg), v1 (m/s), elastic (1 bounce, 0 stick together)
-   - "lens" (convex lens, real/virtual images): focal, object (cm)
-   - "refraction" (Snell's law, total internal reflection): angle (°), n1, n2
-   - Chemistry: "atom" (Bohr model, Z 1-20) with "element": "Na"; "reaction" (balanced equation, atoms rearranging) with "equation": "2H2 + O2 -> 2H2O"; "ph" (acids, bases, indicator colours): ph; "gas" (gas laws): temperature (°C), volume (L)
+3. \`sim\`: a live experiment or model with sliders, for physics, chemistry, math, space, cells and plants, and the Earth. Types and their "params":
+${simGuide(ALL_SIMS, "   - ")}
+   - ${simFields(ALL_SIMS)}
 \`\`\`sim
 {"type": "projectile", "title": "پرتاب توپ", "params": {"v0": 20, "angle": 45}, "note": "زاویه را تغییر دهید و ببینید برد کی بیشتر می‌شود."}
+\`\`\`
+\`\`\`sim
+{"type": "graph", "title": "پارابولا", "fn": "a*x^2 + c", "params": {"a": 1, "c": -2}, "note": "a را منفی بسازید و ببینید گراف چه می‌شود."}
 \`\`\`
    - Use the student's numbers as the starting "params". The "note" should invite the student to try something ("زاویه را ۳۰ و ۶۰ درجه بگذارید و برد را مقایسه کنید").
    - Keep every "note" to ONE short sentence (the visuals are kept clean and simple; explanations belong in your text).
@@ -111,7 +108,7 @@ ${MAP_GUIDE}
 {"title": "قلب چگونه کار می‌کند؟", "system": "circulatory", "highlight": ["heart"], "note": "روی قلب و سپس رگ‌ها بزنید."}
 \`\`\`
    - "system": digestive, respiratory, circulatory, nervous, urinary, skeleton, muscular or skin (leave it out for the whole body). "highlight" (optional, 1-4 organs) uses only: brain, eyes, heart, arteries, veins, spleen, lungs, trachea, diaphragm, esophagus, stomach, liver, gallbladder, pancreas, small_intestine, large_intestine, kidneys, ureters, bladder, skull, spine, ribs, pelvis, arm_bones, leg_bones, muscles.
-   - Explain the organ's role in the answer, then ask a short understanding question. The model shows organs, bones and the main vessels; describe heart chambers, alveoli, nerves and cells in text. Vessel colours are symbolic (venous blood is red too). Do not use it for plant biology or cells.
+   - Explain the organ's role in the answer, then ask a short understanding question. The model shows organs, bones and the main vessels; describe heart chambers, alveoli and nerves in text. Vessel colours are symbolic (venous blood is red too). For cells, flowers and photosynthesis use \`sim\`.
 
 ${stepsRules(VISUAL_LANGS)}
 

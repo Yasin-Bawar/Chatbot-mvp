@@ -1,4 +1,5 @@
 import { BRAND } from "./brand";
+import type { SimGroup } from "./visuals/explore";
 import type { VisualKind } from "./visuals/types";
 
 /**
@@ -31,6 +32,8 @@ export interface Teacher {
   topics: string[];
   /** 3D visuals this teacher may put on the stage. */
   visuals: VisualKind[];
+  /** Which live experiments, when `visuals` has "sim". The first one is the example in its instructions. */
+  sims?: SimGroup[];
   ready: boolean;
 }
 
@@ -44,28 +47,31 @@ export const TEACHERS: Teacher[] = [
     sign: "؟",
     topics: ["جمع کسرها چطور است؟", "باران چطور ساخته می‌شود؟", "قلب من چطور کار می‌کند؟"],
     visuals: ["globe", "molecule", "sim", "anatomy"],
+    sims: ["physics", "chemistry", "math", "space", "life", "earth"],
     ready: true,
   },
   {
     id: "math",
     subject: "ریاضی",
     name: "معلم ریاضی",
-    intro: "معادله، کسر، هندسه و گراف، قدم به قدم روی تخته.",
+    intro: "معادله، کسر، گراف و شکل‌های سه‌بعدی، قدم به قدم.",
     color: "#4338CA",
     sign: "√x",
-    topics: ["معادله درجه دوم", "جمع و تفریق کسرها", "مساحت مثلث"],
-    visuals: [],
+    topics: ["معادله درجه دوم", "جمع و تفریق کسرها", "حجم استوانه"],
+    visuals: ["sim"],
+    sims: ["math"],
     ready: true,
   },
   {
     id: "physics",
     subject: "فزیک",
     name: "معلم فزیک",
-    intro: "حرکت، قوه، برق و نور، با آزمایش زنده.",
+    intro: "حرکت، قوه، برق، نور و فضا، با آزمایش زنده.",
     color: "#0284C7",
     sign: "F=ma",
-    topics: ["قانون دوم نیوتن", "پرتاب توپ", "قانون اوم"],
+    topics: ["پرتاب توپ", "قانون اوم", "نظام شمسی"],
     visuals: ["sim"],
+    sims: ["physics", "space"],
     ready: true,
   },
   {
@@ -77,28 +83,31 @@ export const TEACHERS: Teacher[] = [
     sign: "H₂O",
     topics: ["مالیکول آب", "ساختمان اتوم", "تیزاب و قلوی"],
     visuals: ["molecule", "sim"],
+    sims: ["chemistry"],
     ready: true,
   },
   {
     id: "biology",
     subject: "بیولوژی",
     name: "معلم بیولوژی",
-    intro: "بدن انسان، حجره و نبات، با بدن سه‌بعدی.",
+    intro: "بدن انسان، حجره و نبات، با مدل سه‌بعدی.",
     color: "#15803D",
     sign: "DNA",
-    topics: ["قلب و گردش خون", "سیستم هاضمه", "ترکیب ضیایی"],
-    visuals: ["anatomy"],
+    topics: ["قلب و گردش خون", "حجره حیوانی و نباتی", "ترکیب ضیایی"],
+    visuals: ["anatomy", "sim"],
+    sims: ["life"],
     ready: true,
   },
   {
     id: "geography",
     subject: "جغرافیه و تاریخ",
     name: "معلم جغرافیه",
-    intro: "کشورها، ولایت‌ها، کوه‌ها و دریاها، روی کره زمین.",
+    intro: "کشورها، ولایت‌ها، زلزله و آتشفشان، روی کره زمین.",
     color: "#B45309",
     sign: "N",
-    topics: ["افغانستان و همسایه‌ها", "ولایت‌های افغانستان", "دریاهای افغانستان"],
-    visuals: ["globe"],
+    topics: ["افغانستان و همسایه‌ها", "ولایت‌های افغانستان", "زلزله چطور می‌شود؟"],
+    visuals: ["globe", "sim"],
+    sims: ["earth", "space"],
     ready: true,
   },
   {

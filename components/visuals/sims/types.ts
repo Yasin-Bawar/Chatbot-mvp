@@ -16,4 +16,12 @@ export interface SimProps {
   substance?: { name: string; melt: number; boil: number };
   /** For the reaction experiment. */
   equation?: string;
+  /** For the graph: its formula. */
+  fn?: string;
+  /** Parts the teacher points out or the student tapped (lib/visuals/parts.ts). */
+  sel: string[];
+  /** The student tapped a part. */
+  pick: (id: string) => void;
+  /** Whether names are written on the picture. */
+  names: boolean;
 }

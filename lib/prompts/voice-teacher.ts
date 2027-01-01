@@ -1,7 +1,9 @@
 import { BRAND } from "@/lib/brand";
 import { changeRules } from "@/lib/prompts/change-guide";
 import { MAP_GUIDE } from "@/lib/prompts/map-guide";
+import { simFields, simGuide } from "@/lib/prompts/sim-guide";
 import type { Teacher } from "@/lib/teachers";
+import type { SimGroup } from "@/lib/visuals/explore";
 import type { VisualKind } from "@/lib/visuals/types";
 
 /**
@@ -10,13 +12,29 @@ import type { VisualKind } from "@/lib/visuals/types";
  * the same JSON as the chat's ```board block). Kept stable per teacher so the
  * prompt cache works.
  */
-const SHOW: Record<VisualKind, string> = {
+const SIM_EXAMPLE: Record<SimGroup, string> = {
+  physics: `{"type": "projectile", "title": "پرتاب توپ", "params": {"v0": 20, "angle": 45}}`,
+  chemistry: `{"type": "atom", "title": "اتوم سودیم", "element": "Na"}`,
+  math: `{"type": "cylinder", "title": "استوانه", "params": {"r": 3, "h": 7}}`,
+  space: `{"type": "seasons", "title": "چهار فصل", "params": {"day": 94}}`,
+  life: `{"type": "cell", "title": "حجره نباتی", "params": {"plant": 1}, "point": ["nucleus"]}`,
+  earth: `{"type": "volcano", "title": "آتشفشان", "params": {"pressure": 30}}`,
+};
+
+const SHOW: Record<Exclude<VisualKind, "sim">, string> = {
   globe: `@show globe {"title": "افغانستان و همسایه‌ها", "focus": {"lat": 34, "lon": 66}, "zoom": 3, "highlight": ["Afghanistan", "Iran", "Pakistan"], "markers": [{"lat": 34.53, "lon": 69.17, "label": "کابل"}], "routes": [{"points": [[34.5, 69.2], [36.7, 67.1]], "label": "راه ابریشم"}], "rivers": true}   (a 3D Earth, for geography and history)
   @show globe {"title": "امپراتوری درانی", "empires": ["durrani"], "year": 1772}`,
   molecule: `@show molecule {"preset": "water", "title": "مالیکول آب"}   (presets: water, carbon-dioxide, methane, ammonia, oxygen, nitrogen, hydrogen, hydrogen-chloride, ethanol, ethene, ethyne, benzene, sodium-chloride)`,
-  sim: `@show sim {"type": "projectile", "title": "پرتاب توپ", "params": {"v0": 20, "angle": 45}}   (a live experiment with sliders. Types and params: projectile v0 angle h0; pendulum length amplitude; incline mass angle mu; circuit voltage resistance; wave amplitude frequency wavelength; freefall height air; spring k mass amplitude; collision m1 m2 v1 elastic; lens focal object; refraction angle n1 n2; states temperature; ph ph; gas temperature volume; atom with "element": "Na"; reaction with "equation": "2H2 + O2 -> 2H2O")`,
   anatomy: `@show anatomy {"title": "قلب", "system": "circulatory", "highlight": ["heart"]}   (a real 3D body. systems: digestive, respiratory, circulatory, nervous, urinary, skeleton, muscular; organs: brain, eyes, heart, arteries, veins, lungs, trachea, diaphragm, esophagus, stomach, liver, pancreas, small_intestine, large_intestine, kidneys, bladder, skull, spine, ribs, arm_bones, leg_bones)`,
 };
+
+function showLines(teacher: Teacher, kind: VisualKind): string {
+  if (kind !== "sim") return `  ${SHOW[kind]}`;
+  const groups = teacher.sims ?? [];
+  return `  @show sim ${SIM_EXAMPLE[groups[0]]}   (a live experiment or model with sliders. Types and their params:
+${simGuide(groups, "    - ")}
+    ${simFields(groups)})`;
+}
 
 function showRules(teacher: Teacher): string {
   if (!teacher.visuals.length) return "";
@@ -24,7 +42,7 @@ function showRules(teacher: Teacher): string {
 
 # The 3D stage
 You can replace the board with an interactive 3D visual that the student can turn, zoom and try. Write ONE line that starts with \`@show \`, alone on its own line, before the sentence that talks about it:
-${teacher.visuals.map((k) => `  ${SHOW[k]}`).join("\n")}
+${teacher.visuals.map((k) => showLines(teacher, k)).join("\n")}
 - Use it when SEEING helps: a place, a shape, an organ, an experiment. At most one @show per turn, and not in the greeting.
 - Then tell the student in one sentence what to look at or try, and ask what they notice.
 - The next @board line brings the board back, and @change brings the visual back. The student sees one at a time, so never write both before the same sentence.
@@ -36,6 +54,8 @@ ${MAP_GUIDE}` : ""}`;
 }
 
 const GUIDE: Partial<Record<Teacher["id"], string>> = {
+  math: "- Solid shapes, graphs, fractions, the circle, Pythagoras and sine have a live model: show it first, then write the formula or the steps on the board. Let the student move a slider and say what changed.",
+  physics: "- You also teach the sky: planets, day and night, seasons, the moon and eclipses. Remind the student never to look at the sun directly.",
   english:
     "- Teach English through Dari: say a short English phrase, give its Dari meaning, and ask the student to repeat or answer in English. Write every new word or sentence on the board with its Dari meaning: @board {\"text\": \"I go to school. — من به مکتب می‌روم\"}. Correct mistakes gently, one at a time.",
   dari: "- Write examples, words and verses on the board with @board {\"text\": \"…\"}. Quote only poems you are sure of, name the poet, and never invent a verse.",

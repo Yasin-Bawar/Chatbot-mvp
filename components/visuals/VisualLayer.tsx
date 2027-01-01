@@ -1,12 +1,12 @@
 "use client";
 
 import { AnimatePresence, motion } from "motion/react";
-import { Atom, ChevronLeft, ChevronRight, Earth, FlaskConical, LoaderCircle, Orbit, Pause, PersonStanding, Play, X } from "lucide-react";
+import { Atom, ChevronLeft, ChevronRight, Earth, FlaskConical, Gauge, Leaf, LoaderCircle, Mountain, Orbit, Pause, PersonStanding, Play, Shapes, X } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { findPreset, formulaOf } from "@/lib/visuals/molecules";
-import { CHEMISTRY_SIMS } from "@/lib/visuals/physics";
+import { groupOf, type SimGroup } from "@/lib/visuals/explore";
 import { toFaDigits } from "@/lib/persian";
 import type { VisualStep } from "@/lib/visuals/change";
 import type { VisualSpec } from "@/lib/visuals/types";
@@ -25,6 +25,15 @@ const Molecule = dynamic(() => import("./Molecule"), { ssr: false, loading: Load
 const Sim = dynamic(() => import("./Sim"), { ssr: false, loading: Loading });
 const Anatomy = dynamic(() => import("./Anatomy"), { ssr: false, loading: Loading });
 
+const GROUP_ICONS: Record<SimGroup, React.ReactNode> = {
+  physics: <Gauge />,
+  chemistry: <FlaskConical />,
+  math: <Shapes />,
+  space: <Orbit />,
+  life: <Leaf />,
+  earth: <Mountain />,
+};
+
 export function describeVisual(spec: VisualSpec): { icon: React.ReactNode; note?: string; subtitle?: string } {
   if (spec.kind === "globe") return { icon: <Earth />, note: spec.note };
   if (spec.kind === "molecule") {
@@ -33,7 +42,7 @@ export function describeVisual(spec: VisualSpec): { icon: React.ReactNode; note?
     return { icon: <Atom />, note: spec.note ?? preset?.note, subtitle: formula ? `$\\mathrm{${formula}}$` : undefined };
   }
   if (spec.kind === "anatomy") return { icon: <PersonStanding />, note: spec.note };
-  return { icon: CHEMISTRY_SIMS.includes(spec.type) ? <FlaskConical /> : <Orbit />, note: spec.note };
+  return { icon: GROUP_ICONS[groupOf(spec.type)], note: spec.note };
 }
 
 export function visualTitle(spec: VisualSpec): string {

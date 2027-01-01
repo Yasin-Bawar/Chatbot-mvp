@@ -2,9 +2,12 @@ import { parseLooseJson } from "@/lib/json-repair";
 import { normalizeElement } from "./molecules";
 import { ORGANS, resolveOrgan, resolveSystem, SYSTEMS } from "./anatomy";
 import { REACTIONS, elementZ, parseEquation } from "./chemistry";
+import { EXPLORE_ALIASES, SIM_GROUPS } from "./explore";
 import { EMPIRE_BY_ID, resolveEmpire } from "./history";
+import { resolveParts } from "./parts";
 import { SIM_TITLES } from "./physics";
 import { resolveProvince } from "./provinces";
+import { graphFn } from "./shapes";
 import type { AnatomySpec, Cue, GlobeSpec, MoleculeSpec, SimSpec, SimType, VisualKind, VisualSpec } from "./types";
 
 /**
@@ -207,24 +210,9 @@ function parseMolecule(o: Raw): MoleculeSpec | null {
   };
 }
 
-const SIM_TYPES = new Set<SimType>([
-  "projectile",
-  "pendulum",
-  "incline",
-  "circuit",
-  "wave",
-  "states",
-  "freefall",
-  "spring",
-  "collision",
-  "lens",
-  "refraction",
-  "atom",
-  "reaction",
-  "ph",
-  "gas",
-]);
+const SIM_TYPES = new Set(Object.values(SIM_GROUPS).flat());
 const SIM_ALIASES: Record<string, SimType> = {
+  ...EXPLORE_ALIASES,
   projectile_motion: "projectile",
   throw: "projectile",
   pendulum_motion: "pendulum",
@@ -295,7 +283,22 @@ function parseSim(o: Raw): SimSpec | null {
     const text = str(o.equation, 200) ?? (named ? (REACTIONS[named.toLowerCase()] ?? REACTIONS[named]) : undefined);
     equation = text && parseEquation(text) ? text : REACTIONS.water;
   }
-  return { kind: "sim", type, title: str(o.title) ?? SIM_TITLES[type], note: str(o.note, 600), params, substance, equation };
+  const named = (word: string) => rawType.includes(word);
+  if (type === "cell" && params.plant === undefined && named("plant")) params.plant = 1;
+  if (type === "eclipse" && params.lunar === undefined && named("lunar")) params.lunar = 1;
+  const formula = type === "graph" ? str(o.fn ?? o.function ?? o.formula, 120) : undefined;
+  const point = resolveParts(type, list(o.point ?? o.highlight).map((p) => str(p, 60) ?? "")).slice(0, 4);
+  return {
+    kind: "sim",
+    type,
+    title: str(o.title) ?? SIM_TITLES[type],
+    note: str(o.note, 600),
+    params,
+    substance,
+    equation,
+    ...(type === "graph" ? { fn: formula && graphFn(formula) ? formula : "x^2" } : {}),
+    ...(point.length ? { point } : {}),
+  };
 }
 
 function parseAnatomy(o: Raw): AnatomySpec {

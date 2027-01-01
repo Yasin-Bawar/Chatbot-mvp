@@ -102,19 +102,48 @@ export type SimType =
   | "atom"
   | "reaction"
   | "ph"
-  | "gas";
+  | "gas"
+  // Space, math, life and Earth (lib/visuals/explore.ts).
+  | "solar"
+  | "daynight"
+  | "seasons"
+  | "moon"
+  | "eclipse"
+  | "cube"
+  | "box"
+  | "cylinder"
+  | "cone"
+  | "pyramid"
+  | "sphere"
+  | "graph"
+  | "fraction"
+  | "circle"
+  | "pythagoras"
+  | "trig"
+  | "cell"
+  | "photosynthesis"
+  | "flower"
+  | "watercycle"
+  | "volcano"
+  | "earthquake"
+  | "layers"
+  | "climate";
 
 export interface SimSpec {
   kind: "sim";
   type: SimType;
   title: string;
   note?: string;
-  /** Starting values for the sliders (units as in lib/visuals/sims.ts). */
+  /** Starting values for the sliders (units as in SIM_PARAMS). */
   params: Record<string, number>;
   /** For "states": the substance and its melting / boiling points in °C. */
   substance?: { name: string; melt: number; boil: number };
   /** For "reaction": a balanced equation such as "2H2 + O2 -> 2H2O". */
   equation?: string;
+  /** For "graph": the formula, e.g. "a*x^2 + b*x + c". */
+  fn?: string;
+  /** Parts to point out (lib/visuals/parts.ts), e.g. ["nucleus"]. */
+  point?: string[];
 }
 
 export interface AnatomySpec {

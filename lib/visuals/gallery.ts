@@ -2,6 +2,7 @@ import { SYSTEMS } from "./anatomy";
 import { EMPIRES, nameFor, yearLabel } from "./history";
 import { PRESETS } from "./molecules";
 import { SIM_TITLES } from "./physics";
+import { STORIES } from "./stories";
 import type { SimType, VisualKind } from "./types";
 
 /**
@@ -10,7 +11,7 @@ import type { SimType, VisualKind } from "./types";
  * JSON the teacher would write in a ```globe / ```molecule / ```sim / ```anatomy block.
  */
 
-export type GallerySubject = "geography" | "history" | "physics" | "chemistry" | "biology";
+export type GallerySubject = "math" | "space" | "geography" | "history" | "physics" | "chemistry" | "biology";
 
 export interface GalleryItem {
   id: string;
@@ -25,6 +26,8 @@ export interface GalleryItem {
 }
 
 export const GALLERY_SUBJECTS: { id: GallerySubject; name: string }[] = [
+  { id: "math", name: "ریاضی" },
+  { id: "space", name: "فضا" },
   { id: "geography", name: "جغرافیه" },
   { id: "history", name: "تاریخ" },
   { id: "physics", name: "فزیک" },
@@ -53,11 +56,81 @@ const CHEMISTRY_SIMS: [SimType, string, Record<string, unknown>][] = [
   ["gas", "فشار، حجم و درجه حرارت", {}],
 ];
 
+type Sim = [id: string, title: string, hint: string, data: { type: SimType } & Record<string, unknown>];
+const NEW_SIMS: [GallerySubject, string | undefined, Sim[]][] = [
+  [
+    "math",
+    "شکل‌های سه‌بعدی",
+    [
+      ["cube", SIM_TITLES.cube, "حجم، سطح و باز کردن", { type: "cube" }],
+      ["box", SIM_TITLES.box, "طول، عرض و ارتفاع", { type: "box" }],
+      ["cylinder", SIM_TITLES.cylinder, "دو دایره و یک مستطیل", { type: "cylinder" }],
+      ["cone", SIM_TITLES.cone, "یک سوم استوانه", { type: "cone" }],
+      ["pyramid", SIM_TITLES.pyramid, "قاعده و چهار مثلث", { type: "pyramid" }],
+      ["sphere", SIM_TITLES.sphere, "کره در داخل استوانه", { type: "sphere" }],
+    ],
+  ],
+  [
+    "math",
+    "گراف، کسر و هندسه",
+    [
+      ["graph", "گراف خط مستقیم", "میل و عرض از مبدا", { type: "graph", title: "گراف خط مستقیم", fn: "a*x + b", params: { a: 2, b: 1 } }],
+      ["graph-parabola", "گراف درجه دوم", "پارابولا با a، b و c", { type: "graph", title: "گراف درجه دوم", fn: "a*x^2 + b*x + c", params: { a: 1, b: -2, c: -3 } }],
+      ["graph-sine", "موج ساین", "ارتفاع و تکرار موج", { type: "graph", title: "موج ساین", fn: "a*sin(b*x)", params: { a: 3, b: 1 } }],
+      ["fraction", SIM_TITLES.fraction, "مقایسه، جمع و تفریق", { type: "fraction" }],
+      ["circle", SIM_TITLES.circle, "دایره می‌غلتد و محیطش پیدا می‌شود", { type: "circle" }],
+      ["pythagoras", SIM_TITLES.pythagoras, "دو مربع در یک مربع", { type: "pythagoras" }],
+      ["trig", SIM_TITLES.trig, "از دایره تا موج", { type: "trig" }],
+    ],
+  ],
+  [
+    "space",
+    "نمایش‌های زنده",
+    [
+      ["solar", SIM_TITLES.solar, "هشت سیاره؛ روی هر کدام بزنید", { type: "solar" }],
+      ["daynight", SIM_TITLES.daynight, "کابل و نیویارک", { type: "daynight" }],
+      ["seasons", SIM_TITLES.seasons, "کجی محور زمین", { type: "seasons" }],
+      ["moon", SIM_TITLES.moon, "از ماه نو تا بدر", { type: "moon" }],
+      ["eclipse", "کسوف", "آفتاب‌گرفتگی", { type: "eclipse", title: "کسوف" }],
+      ["eclipse-lunar", "خسوف", "مهتاب‌گرفتگی", { type: "eclipse", title: "خسوف", params: { lunar: 1 } }],
+    ],
+  ],
+  [
+    "geography",
+    "زمین و طبیعت",
+    [
+      ["layers", SIM_TITLES.layers, "از قشر تا هسته", { type: "layers" }],
+      ["earthquake", SIM_TITLES.earthquake, "بزرگی، عمق و موج‌ها", { type: "earthquake" }],
+      ["volcano", SIM_TITLES.volcano, "ماگما، گدازه و خاکستر", { type: "volcano" }],
+      ["watercycle", SIM_TITLES.watercycle, "تبخیر، ابر، باران و دریا", { type: "watercycle" }],
+      ["climate", SIM_TITLES.climate, "حاره، معتدل و قطبی", { type: "climate" }],
+    ],
+  ],
+  [
+    "biology",
+    "حجره و نبات",
+    [
+      ["cell", "حجره حیوانی", "هسته، غشا و مایتوکاندریا", { type: "cell", title: "حجره حیوانی" }],
+      ["cell-plant", "حجره نباتی", "دیوار، کلوروپلاست و واکیول", { type: "cell", title: "حجره نباتی", params: { plant: 1 } }],
+      ["photosynthesis", SIM_TITLES.photosynthesis, "نور، آب و CO₂", { type: "photosynthesis" }],
+      ["flower", SIM_TITLES.flower, "گلبرگ، گرده و تخمدان", { type: "flower" }],
+    ],
+  ],
+];
+const newSims = (subject: GallerySubject): GalleryItem[] => [
+  ...NEW_SIMS.filter(([s]) => s === subject).flatMap(([, group, list]) =>
+    list.map(([id, title, hint, data]): GalleryItem => ({ id: `sim-${id}`, subject, group, title, hint, kind: "sim", data })),
+  ),
+  ...STORIES.filter((s) => s.subject === subject),
+];
+
 /** The first part of the list: Afghanistan and its neighbours. */
 const REGION = EMPIRES.slice(0, EMPIRES.findIndex((e) => e.id === "egypt"));
 const WORLD = EMPIRES.slice(REGION.length);
 
 export const GALLERY: GalleryItem[] = [
+  ...newSims("math"),
+  ...newSims("space"),
   {
     id: "globe-earth",
     subject: "geography",
@@ -102,6 +175,7 @@ export const GALLERY: GalleryItem[] = [
     kind: "globe",
     data: { title: "ولایت‌های افغانستان", provinces: true },
   },
+  ...newSims("geography"),
   ...REGION.map(
     (e): GalleryItem => ({
       id: `history-${e.id}`,
@@ -125,7 +199,7 @@ export const GALLERY: GalleryItem[] = [
   {
     id: "history-durrani-story",
     subject: "history",
-    group: "افغانستان و منطقه",
+    group: "قدم به قدم",
     title: "داستان امپراتوری درانی",
     hint: "قدم به قدم از ۱۷۴۷ تا ۱۸۲۳",
     kind: "globe",
@@ -149,6 +223,7 @@ export const GALLERY: GalleryItem[] = [
       ],
     },
   },
+  ...newSims("history"),
   ...WORLD.map(
     (e): GalleryItem => ({
       id: `history-${e.id}`,
@@ -245,4 +320,5 @@ export const GALLERY: GalleryItem[] = [
       data: { title: s.name, system: s.key },
     }),
   ),
+  ...newSims("biology"),
 ];

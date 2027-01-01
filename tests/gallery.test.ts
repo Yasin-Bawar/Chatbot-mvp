@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import data from "@/lib/visuals/countries.json";
 import { GALLERY, GALLERY_SUBJECTS } from "@/lib/visuals/gallery";
 import { pointInPolygons } from "@/lib/visuals/geo";
+import { SIM_GROUPS } from "@/lib/visuals/explore";
 import { parseVisual } from "@/lib/visuals/parse";
+import type { SimSpec } from "@/lib/visuals/types";
 import { faName, flagStyle, searchCountries } from "@/components/visuals/flags";
 
 describe("«نمایش‌ها» page", () => {
@@ -16,7 +18,9 @@ describe("«نمایش‌ها» page", () => {
       expect(spec!.kind).toBe(item.kind);
     }
     // All experiments, molecules, body systems and globes are there.
-    expect(GALLERY.filter((i) => i.kind === "sim")).toHaveLength(15);
+    const sims = GALLERY.filter((i) => i.kind === "sim");
+    expect(new Set(sims.map((i) => parseVisual("sim", JSON.stringify(i.data)) as SimSpec).map((x) => x.type))).toEqual(new Set(Object.values(SIM_GROUPS).flat()));
+    expect(GALLERY.filter((i) => "steps" in i.data).length).toBeGreaterThanOrEqual(15);
     expect(GALLERY.filter((i) => i.kind === "anatomy")).toHaveLength(9);
     expect(GALLERY.filter((i) => i.kind === "molecule").length).toBeGreaterThanOrEqual(13);
     expect(GALLERY.filter((i) => i.subject === "history").length).toBeGreaterThanOrEqual(45);

@@ -37,7 +37,39 @@ const MOCK_TURNS = [
 پس معادله را این طور می‌نویسیم. حالا هر قوس را مساوی صفر بگذار.`,
   `@board {"answer": "x = 2 \\\\quad \\\\text{or} \\\\quad x = 3"}
 عالی! جواب‌ها دو و سه هستند. سوال دیگری داری؟`,
+  `خوب، حالا استوانه را ببین.
+@show sim {"type": "cylinder", "title": "حجم و سطح استوانه", "params": {"r": 3, "h": 7}}
+این استوانه سه سانتی شعاع و هفت سانتی ارتفاع دارد.
+@change {"params": {"h": 10}}
+اگر بلندتر شود، حجمش هم بیشتر می‌شود.
+@change {"params": {"unfold": 100}}
+حالا آن را باز می‌کنیم: دو دایره و یک مستطیل.
+@change {"point": ["side"]}
+این مستطیل، سطح جانبی استوانه است.`,
 ];
+
+/** More demo turns, with the newest visuals of a teacher. */
+const MOCK_MORE: Partial<Record<Teacher["id"], string>> = {
+  physics: `خوب، حالا به فضا می‌رویم.
+@show sim {"type": "solar", "title": "نظام شمسی"}
+هشت سیاره دور آفتاب می‌چرخند.
+@change {"point": ["saturn"]}
+این زحل است، با حلقه‌های یخ و سنگ.`,
+  biology: `خوب، حالا داخل یک حجره را ببین.
+@show sim {"type": "cell", "title": "حجره"}
+این یک حجره حیوانی است.
+@change {"point": ["nucleus"]}
+هسته، مرکز فرمان حجره است.
+@change {"params": {"plant": 1}, "point": ["chloroplast"]}
+حجره نباتی کلوروپلاست سبز هم دارد.`,
+  geography: `خوب، حالا زیر زمین را ببین.
+@show sim {"type": "earthquake", "title": "زلزله", "params": {"magnitude": 5}}
+زلزله از شکستن سنگ‌ها در عمق زمین می‌آید.
+@change {"point": ["focus"]}
+این نقطه، محراق زلزله است.
+@change {"params": {"magnitude": 7.5}, "point": []}
+با بزرگی هفت و نیم، خانه‌ها می‌شکنند.`,
+};
 
 /** Demo turns for the other teachers: a visual (if the teacher has one), then the board. */
 const MOCK_SHOW: Record<string, string> = {
@@ -77,6 +109,7 @@ function mockTurns(teacher: Teacher): string[] {
     `سلام! خوش آمدی به درس ${teacher.subject}.\nامروز درباره «${teacher.topics[0]}» یاد بگیریم؟`,
     ...(show ? [show] : []),
     ...(MOCK_CHANGE[teacher.visuals[0]] ? [MOCK_CHANGE[teacher.visuals[0]]] : []),
+    ...(MOCK_MORE[teacher.id] ? [MOCK_MORE[teacher.id]!] : []),
     `@clear\n@board {"title": "${teacher.topics[0]}"}\n@board {"text": "این یک درس نمایشی است."}\nخوب، عنوان درس را روی تخته نوشتم. سوالی داری؟`,
   ];
 }
