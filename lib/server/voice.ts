@@ -121,6 +121,19 @@ export async function synthesize(text: string, { man, signal }: { man?: boolean;
   throw new VoiceError(`صدای معلم ساخته نشد. (${last})`, 502);
 }
 
+/** A one-time pass (good for 15 minutes) that lets a browser listen live with ElevenLabs Scribe. */
+export async function listenPass(signal?: AbortSignal): Promise<string> {
+  const key = env("ELEVENLABS_API_KEY");
+  if (!key) throw new VoiceError("شنیدن صدا تنظیم نشده است.", 503);
+  const res = await fetch(`${ELEVEN}/single-use-token/realtime_scribe`, { method: "POST", headers: { "xi-api-key": key }, signal });
+  const body = await res.text().catch(() => "");
+  if (!res.ok) {
+    console.error("[voice] no pass for live listening", reason(res.status, body));
+    throw new VoiceError(`${hint(res.status, body)} (${reason(res.status, body)})`.trim());
+  }
+  return (JSON.parse(body) as { token: string }).token;
+}
+
 async function elevenSTT(audio: Blob, filename: string, signal?: AbortSignal): Promise<string> {
   const models = [...new Set([env("ELEVENLABS_STT_MODEL"), "scribe_v2", "scribe_v1"].filter(Boolean))];
   // Persian as ISO 639-3, ISO 639-1, then let it detect the language.
