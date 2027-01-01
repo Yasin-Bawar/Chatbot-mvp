@@ -52,7 +52,7 @@ export function HistoryScreen() {
             return (
               <section key={group} className="mt-6">
                 <h2 className="mb-2 px-1 text-sm text-muted">{group}</h2>
-                <div className="grid gap-2">
+                <div className="grid grid-cols-1 gap-2">
                   {items.map((chat, i) => {
                     const preview = chat.messages.find((m) => m.role === "assistant" && m.text)?.text ?? "";
                     return (

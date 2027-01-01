@@ -1,5 +1,6 @@
 import { SIM_GROUPS, type SimGroup } from "@/lib/visuals/explore";
 import { PARTS } from "@/lib/visuals/parts";
+import { SIM_PARAMS } from "@/lib/visuals/physics";
 
 /**
  * What the AI must know about the live experiments (```sim / @show sim), by
@@ -21,6 +22,12 @@ function partNames(groups: readonly SimGroup[]): string {
   return [...new Set(parts.map((p) => `${p.id} ${p.fa}`))].join("، ");
 }
 
+/** What the sliders and buttons are called on the screen. */
+function sliderNames(groups: readonly SimGroup[]): string {
+  const sliders = groups.flatMap((g) => SIM_GROUPS[g]).flatMap((type) => SIM_PARAMS[type]);
+  return [...new Set(sliders.filter((d) => d.label !== d.key).map((d) => `${d.key} ${d.options ? d.options.join("/") : d.label}`))].join("، ");
+}
+
 /** One line per subject that explains the fields all of them share. */
 export const simFields = (groups: readonly SimGroup[]) => {
   const pointed = groups.some((g) => g !== "physics" && g !== "chemistry");
@@ -29,6 +36,7 @@ export const simFields = (groups: readonly SimGroup[]) => {
     ...(pointed ? [`"point": ["nucleus"] lights up 1-4 parts and shows a short explanation; use only the part names written here. In your sentences call a part by its name on the screen: ${partNames(groups)}.`] : []),
     ...(timed ? [`unfold, roll, x, angle, hour, day, pos and depth run by themselves with "play": true, and stand still at a value you set.`] : []),
     `"title" is the name of the thing, without its numbers: they change.`,
+    `The student does not see the English keys. In sentences, "note" and "steps" use the name on the screen: ${sliderNames(groups)}.`,
   ].join(" ");
 };
 

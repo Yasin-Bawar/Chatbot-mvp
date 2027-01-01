@@ -135,6 +135,8 @@ describe("the new experiments", () => {
     expect(simFields(["life"])).toContain("nucleus هسته");
     expect(simFields(["earth"])).toContain("mantle مانتل");
     expect(simFields(["physics"])).not.toContain("هسته");
+    expect(simFields(["math"])).toContain("unfold باز کردن");
+    expect(simFields(["life"])).toContain("plant حجره حیوانی/حجره نباتی");
   });
 
   it("the listener expects the names on the picture", () => {
