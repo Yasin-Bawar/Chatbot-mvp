@@ -149,6 +149,15 @@ describe("board lines in the forms models really write", () => {
 });
 
 describe("3D visuals in a lesson", () => {
+  it("understands an experiment named in place of \"sim\", and never speaks a broken order", () => {
+    const { items } = run('@show watercycle\n@show watercycle {"params": {"heat": 30}}\n@show moon {}\nببین.');
+    expect(items).toEqual([
+      { do: "show", kind: "sim", json: '{"type": "watercycle", "params": {"heat": 30}}' },
+      { do: "show", kind: "sim", json: '{"type": "moon"}' },
+      { do: "say", text: "ببین." },
+    ]);
+  });
+
   it("reads an @show line, never speaks it, and works when it arrives in pieces", () => {
     const text = `@show globe {"title": "افغانستان", "focus": {"lat": 34, "lon": 66}, "zoom": 3}\nکابل را پیدا کن.\n`;
     const { items, speech } = run(text, 7);

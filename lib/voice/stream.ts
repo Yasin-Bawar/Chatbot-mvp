@@ -45,6 +45,12 @@ function closed(json: string): boolean {
   return depth <= 0;
 }
 
+/** `@show watercycle {…}` means `@show sim {"type": "watercycle", …}`. */
+function visual(kind: string, json: string): { kind: string; json: string } {
+  if (["globe", "molecule", "sim", "anatomy"].includes(kind)) return { kind, json };
+  return { kind: "sim", json: /"type"\s*:/.test(json) ? json : json.replace(/^\{\s*(?=(\}?))/, (_, end) => `{"type": "${kind}"${end ? "" : ", "}`) };
+}
+
 export class TeacherStream {
   private pending = "";
   private inFence = false;
@@ -142,7 +148,7 @@ export class TeacherStream {
         break;
       case "show":
         if (!kind || !json) return;
-        out.push({ do: "show", kind: kind.toLowerCase(), json });
+        out.push({ do: "show", ...visual(kind.toLowerCase(), json) });
         this.shown++; // something is shown: no need to rescue spoken math
         break;
       case "change":
