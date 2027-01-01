@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SIM_GUIDE } from "@/lib/prompts/sim-guide";
+import { SIM_GUIDE, simFields } from "@/lib/prompts/sim-guide";
 import { lessonTerms } from "@/lib/voice/terms";
 import { applyChange } from "@/lib/visuals/change";
 import { EXPLORE_ALIASES, SIM_GROUPS, type SimGroup } from "@/lib/visuals/explore";
@@ -131,10 +131,51 @@ describe("the new experiments", () => {
     }
   });
 
+  it("the teacher says the names that are on the picture", () => {
+    expect(simFields(["life"])).toContain("nucleus هسته");
+    expect(simFields(["earth"])).toContain("mantle مانتل");
+    expect(simFields(["physics"])).not.toContain("هسته");
+  });
+
   it("the listener expects the names on the picture", () => {
     const terms = lessonTerms("biology", "حجره", parseVisual("sim", '{"type":"cell"}'));
     expect(terms).toContain("مایتوکاندریا");
     expect(terms).toContain("جهاز گلجی");
     expect(terms.length).toBeLessThanOrEqual(50);
+  });
+});
+
+describe("what the live AI really wrote", () => {
+  it("reads formulas in every usual form", () => {
+    const at2 = (fn: string) => graphFn(fn)?.at(2, { a: 1, b: 1, c: 1, d: 1, m: 3, k: 4, n: 2 });
+    expect(at2("f(x) = x²+1")).toBe(5);
+    expect(at2("mx + b")).toBe(7);
+    expect(at2("x^2 + k")).toBe(8);
+    expect(at2("|x - 5|")).toBe(3);
+    expect(at2("\\frac{1}{x}")).toBe(0.5);
+    expect(at2("\\sqrt{x+7}")).toBe(3);
+    expect(at2("۲x + ۱")).toBe(5);
+    expect(formulaTex("\\frac{1}{x}")).toBe("\\frac{1}{x}");
+  });
+
+  it("finds the formula inside params, and the change then moves the graph", () => {
+    const graph = parseVisual("sim", '{"type": "graph", "params": {"fn": "x^2 + d", "d": 0}}') as SimSpec;
+    expect(graph.fn).toBe("x^2 + d");
+    expect((applyChange(graph, '{"params": {"d": -3}}') as SimSpec).params.d).toBe(-3);
+    expect((applyChange(graph, '{"params": {"fn": "x^3"}}') as SimSpec).fn).toBe("x^3");
+  });
+
+  it("also takes words, parts and play from params", () => {
+    expect(parseVisual("sim", '{"type": "atom", "params": {"element": "Na"}}')).toMatchObject({ params: { z: 11 } });
+    expect(parseVisual("sim", '{"type": "cell", "params": {"plant": true, "point": ["nucleus"], "play": true}}')).toMatchObject({ params: { plant: 1 }, point: ["nucleus"], cue: { play: true } });
+  });
+
+  it("drops a title that is no longer true", () => {
+    const plant = parseVisual("sim", '{"type": "cell", "title": "حجره نباتی", "params": {"plant": 1}}')!;
+    expect(applyChange(plant, '{"params": {"plant": 0}}')!.title).toBe(SIM_TITLES.cell);
+    expect(applyChange(plant, '{"point": ["nucleus"]}')!.title).toBe("حجره نباتی");
+    const ball = parseVisual("sim", '{"type": "projectile", "title": "پرتاب توپ با زاویه ۳۰ درجه", "params": {"angle": 30}}')!;
+    expect(applyChange(ball, '{"params": {"angle": 60}}')!.title).toBe(SIM_TITLES.projectile);
+    expect(applyChange(plant, '{"params": {"plant": 0}, "title": "حجره حیوانی"}')!.title).toBe("حجره حیوانی");
   });
 });

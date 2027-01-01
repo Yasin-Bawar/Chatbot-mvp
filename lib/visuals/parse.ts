@@ -253,7 +253,30 @@ const SIM_ALIASES: Record<string, SimType> = {
   charles: "gas",
 };
 
-function parseSim(o: Raw): SimSpec | null {
+/** One-time orders: play, start again, turn by itself… */
+const CUES = ["play", "restart", "spin", "alive", "ask"] as const;
+
+/** Everything of an experiment that is not a number, by all the names the AI gives it. */
+const SIM_FIELDS: Record<string, string> = {
+  fn: "fn", function: "fn", formula: "fn", equation: "equation", reaction: "reaction", preset: "reaction",
+  element: "element", symbol: "element", substance: "substance", point: "point", highlight: "point",
+};
+/** The AI sometimes writes these inside "params"; they belong beside it. */
+export function liftSimFields(o: Raw): Raw {
+  const out: Raw = {};
+  for (const [k, v] of Object.entries(o)) if (v !== undefined) out[SIM_FIELDS[k] ?? k] = v;
+  if (!isObj(o.params)) return out;
+  const params: Raw = {};
+  for (const [k, v] of Object.entries(o.params)) {
+    if (SIM_FIELDS[k] && num(v) === null) out[SIM_FIELDS[k]] ??= v;
+    else if (CUES.includes(k as (typeof CUES)[number])) out[k] ??= v;
+    else params[k] = typeof v === "boolean" ? Number(v) : v;
+  }
+  return { ...out, params };
+}
+
+function parseSim(raw: Raw): SimSpec | null {
+  const o = liftSimFields(raw);
   const rawType = (str(o.type ?? o.sim, 40) ?? "").toLowerCase().replace(/[\s-]+/g, "_");
   const type = SIM_TYPES.has(rawType as SimType) ? (rawType as SimType) : SIM_ALIASES[rawType];
   if (!type) return null;
@@ -274,20 +297,20 @@ function parseSim(o: Raw): SimSpec | null {
         : { name: "آب", melt: 0, boil: 100 };
   }
   if (type === "atom" && params.z === undefined) {
-    const z = elementZ(str(o.element ?? o.symbol, 20) ?? num(o.atomicNumber) ?? undefined);
+    const z = elementZ(str(o.element, 20) ?? num(o.atomicNumber) ?? undefined);
     if (z) params.z = z;
   }
   let equation: string | undefined;
   if (type === "reaction") {
-    const named = str(o.reaction ?? o.preset, 60);
+    const named = str(o.reaction, 60);
     const text = str(o.equation, 200) ?? (named ? (REACTIONS[named.toLowerCase()] ?? REACTIONS[named]) : undefined);
     equation = text && parseEquation(text) ? text : REACTIONS.water;
   }
   const named = (word: string) => rawType.includes(word);
   if (type === "cell" && params.plant === undefined && named("plant")) params.plant = 1;
   if (type === "eclipse" && params.lunar === undefined && named("lunar")) params.lunar = 1;
-  const formula = type === "graph" ? str(o.fn ?? o.function ?? o.formula, 120) : undefined;
-  const point = resolveParts(type, list(o.point ?? o.highlight).map((p) => str(p, 60) ?? "")).slice(0, 4);
+  const formula = type === "graph" ? str(o.fn, 120) : undefined;
+  const point = resolveParts(type, list(o.point).map((p) => str(p, 60) ?? "")).slice(0, 4);
   return {
     kind: "sim",
     type,
@@ -325,10 +348,9 @@ export function parseVisual(kind: VisualKind, source: string): VisualSpec | null
   return isObj(o) ? parseRaw(kind, o) : null;
 }
 
-const CUES = ["play", "restart", "spin", "alive", "ask"] as const;
-
 /** The same for JSON that is already an object. */
-export function parseRaw(kind: VisualKind, o: Record<string, unknown>): VisualSpec | null {
+export function parseRaw(kind: VisualKind, raw: Record<string, unknown>): VisualSpec | null {
+  const o = kind === "sim" ? liftSimFields(raw) : raw;
   const spec = kind === "globe" ? parseGlobe(o) : kind === "molecule" ? parseMolecule(o) : kind === "anatomy" ? parseAnatomy(o) : parseSim(o);
   if (!spec) return null;
   const cue: Cue = {};

@@ -49,6 +49,9 @@ export const EXPLORE_PARAMS: Record<ExploreType, ParamDef[]> = {
     coefficient("b", 0),
     coefficient("c", 0),
     coefficient("d", 0),
+    coefficient("m", 1),
+    coefficient("k", 1),
+    coefficient("n", 1),
   ],
   fraction: [
     { key: "op", label: "کار", unit: "", min: 0, max: 3, step: 1, value: 0, options: ["یک کسر", "مقایسه", "جمع", "تفریق"] },

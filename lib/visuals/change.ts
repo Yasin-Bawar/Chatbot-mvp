@@ -1,6 +1,7 @@
 import { parseLooseJson } from "@/lib/json-repair";
 import { resolveEmpire } from "./history";
-import { parseRaw } from "./parse";
+import { liftSimFields, parseRaw } from "./parse";
+import { SIM_PARAMS } from "./physics";
 import type { GlobeSpec, MoleculeSpec, SimSpec, VisualKind, VisualSpec } from "./types";
 
 /**
@@ -63,13 +64,20 @@ function changeGlobe(spec: GlobeSpec, change: Raw): Raw {
 
 const SIM_WORDS = new Set(["title", "note", "type", "params", "substance", "equation", "reaction", "element"]);
 
-function changeSim(spec: SimSpec, change: Raw): Raw {
+function changeSim(spec: SimSpec, raw: Raw): Raw {
+  const change = liftSimFields(raw);
   const params: Raw = { ...spec.params, ...(isObj(change.params) ? change.params : {}) };
   // {"angle": 60} works as well as {"params": {"angle": 60}}.
   for (const [k, v] of Object.entries(change)) if (typeof v === "number" && !SIM_WORDS.has(k)) params[k] = v;
   if (change.element !== undefined) delete params.z;
   const out: Raw = { ...spec, ...change, params };
   if (change.reaction !== undefined && change.equation === undefined) delete out.equation;
+  // "Plant cell" is no title for an animal cell, nor "angle 30" for an angle of 60: then the old title goes.
+  const numbered = /\d|[۰-۹]/.test(spec.title);
+  const other =
+    (change.fn !== undefined && change.fn !== spec.fn) ||
+    SIM_PARAMS[spec.type].some((d) => (d.options || numbered) && params[d.key] !== undefined && Number(params[d.key]) !== (spec.params[d.key] ?? d.value));
+  if (other && change.title === undefined) delete out.title;
   return out;
 }
 

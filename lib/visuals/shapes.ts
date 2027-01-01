@@ -2,7 +2,7 @@
  * Numbers behind the math visuals: solids, circles, triangles, fractions and
  * graphs. Pure functions, tested in tests/explore.test.ts.
  */
-import { compileExpr, type Letters } from "@/lib/board/expr";
+import { compileExpr, plainFormula, type Letters } from "@/lib/board/expr";
 
 export type SolidType = "cube" | "box" | "cylinder" | "cone" | "pyramid" | "sphere";
 export const SOLIDS: readonly SolidType[] = ["cube", "box", "cylinder", "cone", "pyramid", "sphere"];
@@ -61,7 +61,7 @@ export function combine(x: Fraction, y: Fraction, minus: boolean): { pieces: num
 /* ---------- graphs ---------- */
 
 /** Letters a formula may use besides x; each one becomes a slider. */
-export const GRAPH_LETTERS = ["a", "b", "c", "d"] as const;
+export const GRAPH_LETTERS = ["a", "b", "c", "d", "m", "k", "n"] as const;
 
 export interface GraphFn {
   letters: string[];
@@ -73,7 +73,7 @@ export function graphFn(source: string): GraphFn | null {
   const f = compileExpr(source, GRAPH_LETTERS);
   if (!f) return null;
   // A letter counts when changing it changes the answer somewhere.
-  const ones: Letters = { a: 1, b: 1, c: 1, d: 1 };
+  const ones: Letters = Object.fromEntries(GRAPH_LETTERS.map((l) => [l, 1]));
   const spots = [-2.3, -1, -0.4, 0.7, 1.9, 3.1];
   const letters = GRAPH_LETTERS.filter((l) => spots.some((x) => !same(f(x, ones), f(x, { ...ones, [l]: 2.5 }))));
   return { letters, at: f };
@@ -87,8 +87,8 @@ export function slopeAt(f: (x: number) => number, x: number): number {
 
 /** The formula as LaTeX, for the picture: a*x^2 → ax^2, sqrt(x) → \sqrt{x}. */
 export function formulaTex(source: string): string {
-  return source
-    .replace(/^\s*(y|f\(x\))\s*=\s*/i, "")
+  return plainFormula(source)
+    .replace(/\(\(([^()]*)\)\/\(([^()]*)\)\)/g, "\\frac{$1}{$2}")
     .replace(/\*\*/g, "^")
     .replace(/\^\(([^()]*)\)/g, "^{$1}")
     .replace(/\^(-?\d+\.?\d*)/g, "^{$1}")

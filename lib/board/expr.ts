@@ -51,16 +51,33 @@ function splitWord(word: string, letters: readonly string[]): Token[] | null {
   return out;
 }
 
-function tokenize(src: string, letters: readonly string[]): Token[] | null {
-  const s = src
+/** Other ways to write a formula, in the plain way: x² → x^2, |x| → abs(x), \\sqrt{x} → sqrt(x), ۲x → 2x. */
+export function plainFormula(src: string): string {
+  return src
     .toLowerCase()
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+    .replace(/[²³]/g, (d) => (d === "²" ? "^2" : "^3"))
+    .replace(/\$|\\left|\\right|\\,/g, "")
+    .replace(/\\[cd]?frac\{([^{}]*)\}\{([^{}]*)\}/g, "(($1)/($2))")
+    .replace(/\\cdot|\\times/g, "*")
+    .replace(/\\(?=[a-z])/g, "")
+    .replace(/√\s*(\d+\.?\d*|[a-z])/g, "sqrt($1)")
+    .replace(/√/g, "sqrt")
+    .replace(/[{[]/g, "(")
+    .replace(/[}\]]/g, ")")
+    .replace(/\|([^|]+)\|/g, "abs($1)")
+    .replace(/^\s*[a-z]\s*\(\s*x\s*\)\s*=\s*|^\s*y\s*=\s*/, "")
+    .trim();
+}
+
+function tokenize(src: string, letters: readonly string[]): Token[] | null {
+  const s = plainFormula(src)
     .replace(/\*\*/g, "^")
     .replace(/[×·∙]/g, "*")
     .replace(/÷/g, "/")
     .replace(/[−–]/g, "-")
     .replace(/π/g, "pi")
-    .replace(/\s+/g, "")
-    .replace(/^(y|f\(x\))=/, "");
+    .replace(/\s+/g, "");
   if (!s || s.length > 200) return null;
 
   const raw: Token[] = [];
